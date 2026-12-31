@@ -39,6 +39,8 @@ try:
     with first, connect() as second:
         assert exchange(first, "f") == "2400060000\n"
         assert exchange(first, "+f") == "get_freq:\nFrequency: 2400060000\nRPRT 0\n"
+        assert exchange(first, "F 2400060055.000000") == "RPRT 0\n"
+        assert exchange(first, "f") == "2400060055\n"
         assert exchange(first, "F 2400061000") == "RPRT 0\n"
         assert exchange(first, "F 1000000") == "RPRT -1\n"
         assert exchange(first, "T 1") == "RPRT 0\n"

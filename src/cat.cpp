@@ -2,6 +2,7 @@
 #include <arpa/inet.h>
 #include <cerrno>
 #include <cstring>
+#include <cmath>
 #include <fcntl.h>
 #include <poll.h>
 #include <sstream>
@@ -93,7 +94,7 @@ std::string CatServer::command(const std::string& line, bool& quit) {
         }
         return out+"RPRT 0\n";
     }
-    if (cmd=="q" || cmd=="Q") { quit=true; return ""; }
+    if (cmd=="q" || cmd=="Q") { quit=true; return "RPRT 0\n"; }
     if (cmd=="\\dump_state") return dumpState;
     if (cmd=="\\get_lock_mode") return "0\nRPRT 0\n";
     if (cmd=="\\get_func" || cmd=="\\get_dcd") return "0\n";
@@ -113,14 +114,15 @@ std::string CatServer::command(const std::string& line, bool& quit) {
     }
     if (cmd=="F" || cmd=="\\set_freq") {
         try {
-            size_t n=0; auto f=std::stoll(a,&n);
-            if(n!=a.size() || f<loHz || f>hiHz) return "RPRT -1\n";
-            if(state.ptt.load() && f!=state.frequency.load()) { state.ptt=false; return "RPRT -1\n"; }
+            size_t n=0; double value=std::stod(a,&n);
+            if(n!=a.size() || !std::isfinite(value) || value<loHz || value>hiHz) return "RPRT -1\n";
+            auto f=(int64_t)std::llround(value);
+            if(state.ptt.load() && f!=state.frequency.load()) { state.releasePtt(); return "RPRT -1\n"; }
             state.frequency=f; return "RPRT 0\n";
         } catch (...) { return "RPRT -1\n"; }
     }
     if (cmd=="T" || cmd=="\\set_ptt") {
-        if(a=="0") { state.ptt=false; return "RPRT 0\n"; }
+        if(a=="0") { state.releasePtt(); return "RPRT 0\n"; }
         if(a=="1" && state.armed.load()) { state.ptt=true; return "RPRT 0\n"; }
         return "RPRT -1\n";
     }
@@ -130,14 +132,17 @@ std::string CatServer::command(const std::string& line, bool& quit) {
     if (cmd=="\\set_powerstat" && a=="1") return "RPRT 0\n";
     return "RPRT -11\n";
 }
-bool CatServer::start(int port) {
+bool CatServer::start(int port, const std::string& address) {
     if(worker.joinable() || port<1 || port>65535) return false;
     err.clear(); stopping=false;
     listener=socket(AF_INET,SOCK_STREAM,0);
     if(listener<0) { err=strerror(errno); return false; }
     int one=1; setsockopt(listener,SOL_SOCKET,SO_REUSEADDR,&one,sizeof(one));
     fcntl(listener,F_SETFL,fcntl(listener,F_GETFL)|O_NONBLOCK);
-    sockaddr_in a{}; a.sin_family=AF_INET; a.sin_port=htons(port); a.sin_addr.s_addr=htonl(INADDR_LOOPBACK);
+    sockaddr_in a{}; a.sin_family=AF_INET; a.sin_port=htons(port);
+    if(inet_pton(AF_INET,address.c_str(),&a.sin_addr)!=1) {
+        err="Invalid IPv4 address";close(listener);listener=-1;return false;
+    }
     if(bind(listener,(sockaddr*)&a,sizeof(a))<0 || listen(listener,8)<0) {
         err=strerror(errno); close(listener); listener=-1; return false;
     }
@@ -147,10 +152,10 @@ void CatServer::stop() {
     stopping=true;
     if(worker.joinable()) worker.join();
     if(listener>=0) { close(listener); listener=-1; }
-    state.ptt=false; state.connected=false;
+    state.releasePtt(); state.connected=false;
 }
 void CatServer::serve() {
-    struct Client { int fd; std::string pending, output; };
+    struct Client { int fd; std::string pending, output; bool closing=false; };
     std::vector<Client> clients;
     int pttOwner=-1;
     while(!stopping) {
@@ -189,7 +194,7 @@ void CatServer::serve() {
                             bool quit=false; c.output+=command(line,quit);
                             if(pttSet && arg=="1" && state.ptt.load()) pttOwner=c.fd;
                             if(pttSet && arg=="0") pttOwner=-1;
-                            if(quit) { dead=true; break; }
+                            if(quit) { c.closing=true; break; }
                         }
                         if(c.output.size()>65536) { dead=true; break; }
                     }
@@ -199,13 +204,14 @@ void CatServer::serve() {
                 int sent=(int)send(c.fd,c.output.data(),c.output.size(),0);
                 if(sent>0) c.output.erase(0,sent); else if(errno!=EAGAIN && errno!=EWOULDBLOCK) dead=true;
             }
+            if(c.closing && c.output.empty()) dead=true;
             if(dead) {
-                if(pttOwner==c.fd) {state.ptt=false;pttOwner=-1;}
+                if(pttOwner==c.fd) {state.releasePtt();pttOwner=-1;}
                 close(c.fd); clients.erase(clients.begin()+i);
             }
         }
         state.connected=!clients.empty();
     }
     for(auto& c:clients) close(c.fd);
-    state.connected=false; state.ptt=false;
+    state.connected=false; state.releasePtt();
 }

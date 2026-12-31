@@ -9,15 +9,17 @@ cmake -S "$root" -B "$build" \
   -DCMAKE_BUILD_TYPE=Release -DSDRPP_SDK="$deps/SDRPlusPlus" \
   -DVOLK_GENERATED="$deps/generated" -DVOLK_SOURCE="$deps/volk" -DSDRPP_APP="$app"
 cmake --build "$build" --parallel
-mkdir -p "$out/qo100_bridge_deps"
+mkdir -p "$out"
 cp "$build/qo100_bridge.dylib" "$out/qo100_bridge.dylib"
-cp "$root/vendor/"*.dylib "$out/qo100_bridge_deps/"
 plugin="$out/qo100_bridge.dylib"
-iio="$out/qo100_bridge_deps/libiio.dylib"
 oldpa="$(otool -L "$plugin" | awk '/libportaudio/ {print $1; exit}')"
+oldiio="$(otool -L "$plugin" | awk '/iio.framework/ {print $1; exit}')"
 install_name_tool -change "$oldpa" '@loader_path/../Frameworks/libportaudio.2.dylib' \
-  -change '@executable_path/../Frameworks/libiio.dylib' '@loader_path/qo100_bridge_deps/libiio.dylib' "$plugin"
-install_name_tool -id '@loader_path/libiio.dylib' \
-  -change '@executable_path/../Frameworks/libusb-1.0.0.dylib' '@loader_path/libusb-1.0.0.dylib' "$iio"
-for f in "$out/qo100_bridge_deps/"*.dylib "$plugin"; do codesign --force --sign - "$f"; done
+  -change "$oldiio" '@loader_path/../Frameworks/iio' "$plugin"
+cp "$build/pluto-source/plutosdr_source.dylib" "$out/plutosdr_source.dylib"
+pluto="$out/plutosdr_source.dylib"
+install_name_tool -change '@rpath/iio.framework/Versions/0.25/iio' '@loader_path/../Frameworks/iio' \
+  -change '@rpath/ad9361.framework/Versions/0.4/ad9361' '@loader_path/../Frameworks/ad9361' \
+  -change '/usr/local/lib/libvolk.3.3.dylib' '@loader_path/../Frameworks/libvolk.3.3.dylib' "$pluto"
+for f in "$plugin" "$pluto"; do codesign --force --sign - "$f"; done
 echo "Module package: $root/dist"

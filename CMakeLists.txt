@@ -18,6 +18,16 @@ set_target_properties(qo100_bridge PROPERTIES PREFIX "" SUFFIX ".dylib")
 target_include_directories(qo100_bridge PRIVATE include "${SDRPP_SDK}/core/src"
   "${SDRPP_SDK}/core/src/imgui" "${VOLK_GENERATED}" "${VOLK_SOURCE}/include" /opt/homebrew/include)
 target_link_libraries(qo100_bridge PRIVATE "${FW}/libsdrpp_core.dylib"
-  "${FW}/libportaudio.2.dylib" "${CMAKE_CURRENT_SOURCE_DIR}/vendor/libiio.dylib")
+  "${FW}/libportaudio.2.dylib" "${FW}/iio")
 set_target_properties(qo100_bridge PROPERTIES
   BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "@loader_path/../Frameworks")
+
+# Pluto source with a saved-IP fallback for hosts without Bonjour discovery.
+add_library(qo100_plutosdr_source SHARED pluto-source/main.cpp)
+set_target_properties(qo100_plutosdr_source PROPERTIES PREFIX "" OUTPUT_NAME "plutosdr_source" SUFFIX ".dylib"
+  LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/pluto-source"
+  BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "@loader_path/../Frameworks")
+target_include_directories(qo100_plutosdr_source PRIVATE include "${SDRPP_SDK}/core/src"
+  "${SDRPP_SDK}/core/src/imgui" "${VOLK_GENERATED}" "${VOLK_SOURCE}/include" /opt/homebrew/include)
+target_link_libraries(qo100_plutosdr_source PRIVATE "${FW}/libsdrpp_core.dylib"
+  "${FW}/iio" "${FW}/ad9361" "${FW}/libvolk.3.3.dylib")
