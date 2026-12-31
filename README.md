@@ -2,6 +2,11 @@
 
 Módulo independente para macOS que integra o PlutoSky ao SDR++. O WSJT-X/JTDX controla frequência e PTT pelo servidor CAT do módulo. A cópia usa um perfil separado e mantém o SDR++ original intacto. A compilação foi realizada em Apple Silicon. Linux e Windows ficam fora do escopo.
 
+## Documentação
+
+- [Guia de operação e diagnóstico](docs/operacao-macos.md)
+- [Arquitetura e desenvolvimento](docs/desenvolvimento.md)
+
 ## Roteamento
 
     SDR++ Radio RX → QO100 RX Left → VB-Cable Left → WSJT-X/JTDX entrada Left
