@@ -14,13 +14,13 @@ public:
     std::string lastEvent();
     std::atomic<bool> transmitting{false};
     void setGain(float db) { gainDb.store(db); }
-    float inputLeft() const { return leftPeak.load(); }
-    float inputRight() const { return rightPeak.load(); }
+    float inputLeftDb() const { return leftPeakDb.load(); }
+    float inputRightDb() const { return rightPeakDb.load(); }
 private:
     CatState& state;
     std::atomic<bool> stopping{false};
     std::atomic<float> gainDb{-30.0f};
-    std::atomic<float> leftPeak{0}, rightPeak{0};
+    std::atomic<float> leftPeakDb{-100}, rightPeakDb{-100};
     std::thread worker;
     std::mutex mutex;
     std::string message="Disarmed";

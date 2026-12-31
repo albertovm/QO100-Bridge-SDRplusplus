@@ -1,42 +1,15 @@
-# Desenvolvimento no macOS
-
-## Organização
+# Arquitetura no macOS
 
 | Caminho | Responsabilidade |
 | --- | --- |
-| `src/module.cpp` | Painel, ciclo de vida, seleção do sink Radio e áudio VB-Cable |
-| `src/cat.cpp` | Servidor TCP com subconjunto de comandos Hamlib |
-| `src/engine.cpp` | Controle IIO, PTT, buffers e níveis de áudio |
-| `include/tx_dsp.h` | Conversão de áudio para I/Q e reamostragem |
-| `pluto-source/main.cpp` | Source Pluto adaptado, descoberta e publicação do IP selecionado |
-| `scripts/` | Preparação do SDK, compilação, instalação e teste CAT |
-| `tests/` | Testes do servidor CAT sem acesso ao rádio |
+| src/module.cpp | Painel, sink, ganho RX e leitura do IP salvo pelo Source original |
+| src/cat.cpp | Servidor CAT |
+| src/engine.cpp | Controle IIO, áudio TX e PTT |
+| include/tx_dsp.h | Conversão de áudio para I/Q |
+| scripts/ | Compilação, instalação da ponte e testes |
 
-O Bridge consulta o módulo Pluto já carregado para obter o endereço selecionado. O controle de PTT usa uma conexão IIO separada da conexão de amostras. O monitor verifica o estado periodicamente e protege o ciclo de vida do buffer com um mutex.
+A ponte usa a API de streams do SDR++ para receber o áudio antes do volume. Para o IP, lê o campo device de plutosdr_source_config.json no perfil ativo e verifica source no config.json. A API pública examinada não expõe o endereço selecionado. A leitura depende do formato de configuração do Source original e não confirma, por si só, que o dispositivo está aberto.
 
-## Compilação e testes
+Apenas qo100_bridge.dylib é compilado e distribuído para instalação. Os arquivos históricos do Source adaptado e do instalador de cópia não fazem parte da compilação atual.
 
-```sh
-./scripts/prepare-sdk.sh
-./scripts/build-macos.sh
-./scripts/test-cat.sh
-```
-
-O resultado fica em `dist/Plugins`. O script de compilação ajusta os caminhos das bibliotecas para o pacote SDR++ e assina os módulos localmente. A compatibilidade depende da ABI do SDR++ instalado. Use `SDRPP_APP` para apontar para outro pacote compatível.
-
-O teste CAT inicia um servidor simulado em uma porta local livre. Quando `rigctl` está disponível, o teste também verifica a negociação Hamlib. Nenhum desses testes aciona o Pluto.
-
-## Instalação e identidade do aplicativo
-
-O instalador copia o SDR++ e os módulos, configura um perfil independente e assina o pacote. O script `use-native-bundle.py` adapta a string de diretório padrão no core da cópia e seleciona `sdrpp` como executável principal. O link `qo100` aponta para `sdrpp-qo100` na pasta Application Support.
-
-A cópia usa assinatura ad hoc. Uma recompilação pode exigir nova autorização do macOS. O instalador interrompe se a string esperada no core não existir.
-
-## Validação de alterações
-
-- Execute os testes CAT após alterar comandos ou estados.
-- Confira PTT OFF, mudança de frequência, perda de conexão e limite de tempo ao alterar o motor.
-- Valide a separação L/R a 48 kHz na estação.
-- Verifique potência, espectro e tempo de queda de RF com instrumentação apropriada antes de operar a cadeia.
-
-Consulte o [guia de operação](operacao-macos.md) para configuração e diagnóstico.
+Execute ./scripts/test-cat.sh para testar o CAT simulado. Valide o roteamento L/R, nível de áudio e seleção do dispositivo na instalação. A validação de RF requer instrumentação externa.

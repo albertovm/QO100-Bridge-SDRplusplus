@@ -12,6 +12,28 @@
 #include <ctime>
 #include <vector>
 
+// Metering only. The raw right-channel peak still controls the TX gate.
+class PeakHold {
+    using Clock=std::chrono::steady_clock;
+    float value=-100.0f;
+    Clock::time_point last{}, holdUntil{};
+public:
+    float update(float peak, Clock::time_point now) {
+        float db=peak>0.00001f ? std::max(-100.0f,20.0f*std::log10(peak)) : -100.0f;
+        if(db>=value) {
+            value=db;
+            holdUntil=now+std::chrono::seconds(1);
+        } else if(now>holdUntil) {
+            auto from=std::max(last,holdUntil);
+            float seconds=std::chrono::duration<float>(now-from).count();
+            value=std::max(db,value-18.0f*seconds);
+            if(value<=db) holdUntil=now+std::chrono::seconds(1);
+        }
+        last=now;
+        return value;
+    }
+};
+
 // A separate IIO control connection keeps RF shutdown independent of a
 // potentially blocking streaming push. Buffer cancellation is thread-safe in
 // libiio. The mutex protects the buffer lifetime and control connection.
@@ -172,6 +194,7 @@ void TxEngine::run(std::string address, std::string device, std::function<std::s
         QDsp dsp; qinit(&dsp);
         const size_t count=(size_t)llround(rate*192.0/48000.0);
         std::vector<float> samples(384);
+        PeakHold leftMeter,rightMeter;
         bool blocked=false; int64_t activeHz=0;
         int silentBlocks=0;
         std::chrono::steady_clock::time_point started;
@@ -190,8 +213,9 @@ void TxEngine::run(std::string address, std::string device, std::function<std::s
                 left=std::max(left,std::fabs(samples[2*i]));
                 peak=std::max(peak,std::fabs(samples[2*i+1]));
             }
-            leftPeak.store(std::max(left,leftPeak.load()*0.97f));
-            rightPeak.store(std::max(peak,rightPeak.load()*0.97f));
+            auto meterTime=std::chrono::steady_clock::now();
+            leftPeakDb.store(leftMeter.update(left,meterTime));
+            rightPeakDb.store(rightMeter.update(peak,meterTime));
             silentBlocks=peak>0.001f ? 0 : std::min(silentBlocks+1,1000);
             if(!on) blocked=false;
             bool timeout=transmitting && std::chrono::steady_clock::now()-started>std::chrono::seconds(20);
@@ -268,7 +292,7 @@ void TxEngine::run(std::string address, std::string device, std::function<std::s
         }
     } while(false);
     state.armed=false;state.releasePtt();
-    leftPeak=0;rightPeak=0;
+    leftPeakDb=-100;rightPeakDb=-100;
     bool powerdownConfirmed=guard.shutdown();
     if(!powerdownConfirmed) {
         setStatus("WARNING: TX powerdown unconfirmed");

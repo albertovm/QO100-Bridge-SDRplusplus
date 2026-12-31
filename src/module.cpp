@@ -18,7 +18,10 @@
 #include <vector>
 #include <cstdio>
 #include <cmath>
-#include <dlfcn.h>
+#include <chrono>
+#include <fstream>
+#include <regex>
+#include <arpa/inet.h>
 #include <string>
 
 SDRPP_MOD_INFO{
@@ -37,6 +40,7 @@ static std::string getRxState() { std::lock_guard<std::mutex> l(deviceMutex); re
 
 class CableSink : public SinkManager::Sink {
     SinkManager::Stream* stream;
+    std::atomic<dsp::stream<dsp::stereo_t>*> preVolume{nullptr};
     PaStream* audio=nullptr;
     std::thread thread;
     std::atomic<bool> stopping{false};
@@ -65,18 +69,48 @@ public:
                 Pa_CloseStream(audio);audio=nullptr;setRxState("Cannot start cable output");return;
             }
             setRxState("Running · left channel");
+            // Bind only after opening the device successfully. Drain both
+            // branches so the SDR++ splitter cannot stall.
+            auto* raw=stream->bindStream();
+            raw->clearReadStop();
+            preVolume.store(raw);
+            if(stopping) raw->stopReader();
             std::vector<float> samples;
+            float gainDb=0.0f;
             while(!stopping) {
                 int n=stream->sinkOut->read();
                 if(n<0) break;
-                samples.resize(2*n);
-                for(int i=0;i<n;i++) {
-                    const auto v=stream->sinkOut->readBuf[i];
-                    samples[2*i]=(v.l+v.r)*0.5f;
+                int rawN=raw->read();
+                if(rawN<0) {stream->sinkOut->flush();break;}
+                int frames=std::min(n,rawN);
+                const auto* input=raw->readBuf;
+                samples.resize(2*frames);
+                float peak=0.0f;
+                for(int i=0;i<frames;i++) {
+                    const auto v=input[i];
+                    peak=std::max(peak,std::fabs((v.l+v.r)*0.5f));
+                }
+                float gain=1.0f;
+                {
+                    float peakDb=peak>0.000001f ? 20.0f*std::log10(peak) : -120.0f;
+                    // Track slowly and freeze in silence. Limit each block to
+                    // leave 6 dB of headroom at the cable output.
+                    if(peakDb>-70.0f) {
+                        float target=std::clamp(-20.0f-peakDb,-60.0f,24.0f);
+                        float blend=1.0f-std::exp(-float(frames)/(48000.0f*1.5f));
+                        gainDb+=blend*(target-gainDb);
+                    }
+                    float applied=std::min(gainDb,-6.0f-peakDb);
+                    gain=std::pow(10.0f,applied/20.0f);
+                }
+                for(int i=0;i<frames;i++) {
+                    const auto v=input[i];
+                    samples[2*i]=(v.l+v.r)*0.5f*gain;
                     samples[2*i+1]=0;
                 }
                 stream->sinkOut->flush();
-                PaError result=Pa_WriteStream(audio,samples.data(),n);
+                raw->flush();
+                PaError result=Pa_WriteStream(audio,samples.data(),frames);
                 // Blocking PortAudio streams can report an underflow after
                 // accepting the samples. Continue receiving in that case.
                 if(result!=paNoError && result!=paOutputUnderflowed && !stopping) {
@@ -91,29 +125,44 @@ public:
     }
     void stop() override {
         stopping=true;
-        if(thread.joinable()) {stream->sinkOut->stopReader();thread.join();}
+        if(thread.joinable()) {
+            stream->sinkOut->stopReader();
+            if(auto* raw=preVolume.load()) raw->stopReader();
+            thread.join();
+        }
+        if(auto* raw=preVolume.exchange(nullptr)) stream->unbindStream(raw);
         setRxState("Stopped");
     }
     void menuHandler() override { ImGui::TextUnformatted("QO-100 RX: cable left channel"); }
 };
 
-// The Pluto source exports its selected network address. Resolve it from the
-// already-loaded sibling module, so no second device selection is maintained.
+// Read the stock Pluto source's saved device description in the active
+// SDR++ profile. No private symbols or changes to the source are required.
 static std::string selectedPlutoIp() {
-    Dl_info info{};
-    if (!dladdr((const void*)&selectedPlutoIp, &info) || !info.dli_fname) return {};
-    std::string path(info.dli_fname);
-    auto slash=path.find_last_of('/');
-    if(slash==std::string::npos) return {};
-    path=path.substr(0,slash+1)+"plutosdr_source.dylib";
-    void* handle=dlopen(path.c_str(),RTLD_LAZY|RTLD_NOLOAD);
-    if(!handle) return {};
-    using GetIp=int (*)(char*,size_t);
-    auto get=(GetIp)dlsym(handle,"qo100_pluto_selected_ip");
-    char ip[64]{};
-    bool ok=get && get(ip,sizeof(ip));
-    dlclose(handle);
-    return ok ? std::string(ip) : std::string();
+    core::configManager.acquire();
+    bool selected=core::configManager.conf.value("source",std::string())=="PlutoSDR";
+    core::configManager.release();
+    if(!selected) return {};
+    static std::mutex mutex;
+    static std::string cached;
+    static std::chrono::steady_clock::time_point checked{};
+    std::lock_guard<std::mutex> lock(mutex);
+    auto now=std::chrono::steady_clock::now();
+    if(now-checked<std::chrono::milliseconds(250)) return cached;
+    checked=now;
+    cached.clear();
+    std::ifstream file(core::args["root"].s()+"/plutosdr_source_config.json");
+    if(!file) return {};
+    auto conf=json::parse(file,nullptr,false);
+    if(!conf.is_object() || !conf.contains("device") || !conf["device"].is_string()) return {};
+    std::string device=conf["device"].get<std::string>();
+    static const std::regex addressRgx(R"((^|[^0-9.])([0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})([^0-9.]|$))");
+    std::smatch match;
+    in_addr parsed{};
+    if(std::regex_search(device,match,addressRgx) &&
+       inet_pton(AF_INET,match[2].str().c_str(),&parsed)==1)
+        cached=match[2].str();
+    return cached;
 }
 
 class BridgeModule : public ModuleManager::Instance {
@@ -122,6 +171,8 @@ class BridgeModule : public ModuleManager::Instance {
     char bindBuf[64]{};
     int port=4533;
     int txPort=2;
+    std::chrono::steady_clock::time_point nextMeterUpdate{};
+    int displayRxDb=-100, displayTxDb=-100;
     float txGain=-30.0f;
     CatState catState;
     CatServer cat{catState};
@@ -210,8 +261,14 @@ class BridgeModule : public ModuleManager::Instance {
         if(gainDisabled) SmGui::EndDisabled();
         ImGui::Text("TX: %s",tx.status().c_str());
         ImGui::Text("RX left / TX right: %s",cableName().c_str());
-        auto dbfs=[](float peak) {return peak>0.00001f ? 20.0f*std::log10(peak) : -100.0f;};
-        ImGui::Text("Cable input L/R: %.1f / %.1f dBFS",dbfs(tx.inputLeft()),dbfs(tx.inputRight()));
+        auto now=std::chrono::steady_clock::now();
+        if(now>=nextMeterUpdate) {
+            displayRxDb=(int)std::lround(tx.inputLeftDb());
+            displayTxDb=(int)std::lround(tx.inputRightDb());
+            nextMeterUpdate=now+std::chrono::milliseconds(250);
+        }
+        ImGui::TextUnformatted("RX auto gain: active");
+        ImGui::Text("Cable input: RX left %d / TX right %d (dBFS)",displayRxDb,displayTxDb);
         ImGui::Text("RX sink: %s",getRxState().c_str());
         ImGui::TextWrapped("Last TX event: %s",tx.lastEvent().c_str());
         if(!catRunning) {

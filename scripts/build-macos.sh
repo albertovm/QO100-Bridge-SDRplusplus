@@ -14,12 +14,7 @@ cp "$build/qo100_bridge.dylib" "$out/qo100_bridge.dylib"
 plugin="$out/qo100_bridge.dylib"
 oldpa="$(otool -L "$plugin" | awk '/libportaudio/ {print $1; exit}')"
 oldiio="$(otool -L "$plugin" | awk '/iio.framework/ {print $1; exit}')"
-install_name_tool -change "$oldpa" '@loader_path/../Frameworks/libportaudio.2.dylib' \
-  -change "$oldiio" '@loader_path/../Frameworks/iio' "$plugin"
-cp "$build/pluto-source/plutosdr_source.dylib" "$out/plutosdr_source.dylib"
-pluto="$out/plutosdr_source.dylib"
-install_name_tool -change '@rpath/iio.framework/Versions/0.25/iio' '@loader_path/../Frameworks/iio' \
-  -change '@rpath/ad9361.framework/Versions/0.4/ad9361' '@loader_path/../Frameworks/ad9361' \
-  -change '/usr/local/lib/libvolk.3.3.dylib' '@loader_path/../Frameworks/libvolk.3.3.dylib' "$pluto"
-for f in "$plugin" "$pluto"; do codesign --force --sign - "$f"; done
-echo "Module package: $root/dist"
+install_name_tool -change "$oldpa" '@executable_path/../Frameworks/libportaudio.2.dylib' \
+  -change "$oldiio" '@executable_path/../Frameworks/iio' "$plugin"
+codesign --force --sign - "$plugin"
+echo "Bridge module: $plugin"

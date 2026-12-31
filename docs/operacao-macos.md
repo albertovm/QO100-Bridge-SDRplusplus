@@ -1,6 +1,6 @@
 # Guia de operação no macOS
 
-Este guia cobre a cópia SDR++ QO100, o módulo QO100 Bridge e o WSJT-X/JTDX. A compilação foi validada em Apple Silicon. A potência e o espectro RF precisam de instrumentação externa.
+Este guia cobre o SDR++ original, o módulo QO100 Bridge e o WSJT-X/JTDX. A compilação foi validada em Apple Silicon. A potência e o espectro RF precisam de instrumentação externa.
 
 ## Caminho do sinal
 
@@ -15,29 +15,21 @@ Controle
 WSJT-X → Hamlib NET rigctl → 127.0.0.1:4533 → frequência e PTT
 ```
 
-O sink converte o áudio do Radio para mono e o envia ao canal esquerdo do cabo. O transmissor lê apenas o canal direito. Os dois aplicativos precisam usar o mesmo cabo estéreo a 48 kHz. A seleção de canais depende das opções disponíveis na versão do WSJT-X/JTDX.
+O ganho RX é sempre automático na ponte e independe do volume do SDR++. O alvo é −20 dBFS de pico, com limite de −6 dBFS. O sink converte o áudio do Radio para mono e o envia ao canal esquerdo do cabo. O transmissor lê apenas o canal direito. Os dois aplicativos precisam usar o mesmo cabo estéreo a 48 kHz. A seleção de canais depende das opções disponíveis na versão do WSJT-X/JTDX.
 
 ## Instalação
 
 1. Instale o SDR++ compatível e um cabo virtual estéreo, como VB-Cable.
 2. Abra o SDR++ original uma vez para criar o perfil inicial.
-3. Na pasta do projeto, execute os comandos abaixo.
+3. Compile o módulo conforme o README e instale somente `qo100_bridge.dylib` no diretório de módulos configurado no SDR++.
+4. Crie uma instância de `qo100_bridge` no gerenciador de módulos. Reinicie o SDR++ se necessário.
 
-```sh
-./scripts/prepare-sdk.sh
-./scripts/build-macos.sh
-./scripts/test-cat.sh
-./scripts/install-copy.sh
-```
-
-O instalador cria `~/Applications/SDR++ QO100.app` e um perfil separado em `~/Library/Application Support/sdrpp-qo100`. Ele interrompe a instalação se o destino já existir. Para uma atualização, preserve o perfil e faça backup da cópia existente antes de instalar em um novo destino. O instalador aceita um caminho de destino como argumento.
-
-O macOS pode solicitar acesso ao microfone e à rede local. Confira as permissões de SDR++ QO100 em Ajustes do Sistema → Privacidade e Segurança. O acesso ao microfone também é usado para ler a entrada do cabo virtual.
+O macOS pode solicitar acesso ao microfone e à rede local. O acesso ao microfone também é usado para ler a entrada do cabo virtual.
 
 ## Configuração do SDR++
 
-1. Abra SDR++ QO100 e selecione PlutoSDR em Source. Escolha o Pluto detectado e inicie a recepção pelo botão de reprodução do SDR++.
-2. Abra QO100 Bridge. Pluto Source mostra o endereço selecionado no Source. A ponte acompanha essa seleção.
+1. Abra o SDR++ original e selecione PlutoSDR em Source. Escolha o Pluto detectado e inicie a recepção pelo botão de reprodução do SDR++.
+2. Abra QO100 Bridge. Pluto Source mostra o IPv4 extraído da descrição salva pelo Source original no perfil ativo. Se a descrição não contiver IPv4, o TX permanece desarmado.
 3. O módulo registra QO100 RX Left e o seleciona para o stream Radio ao iniciar. Confira a seleção em Sinks e o estado de RX sink.
 4. Confira o cabo em RX left / TX right. Para alterar o cabo ou a saída TX, pare o CAT, faça a seleção e pressione Start.
 5. Confira Freq. TX e Gain Pluto. A frequência é atualizada pelo CAT. O ganho é aplicado na próxima transmissão.
@@ -58,7 +50,7 @@ A frequência de recepção do SDR++ é independente da frequência TX recebida 
 
 Se a porta CAT tiver sido alterada no módulo, use a mesma porta no WSJT-X. Test CAT verifica a conexão. Mantenha Test PTT e a transmissão desativados durante a configuração inicial.
 
-Se a versão do aplicativo não oferecer Left e Right, valide o mapeamento real do dispositivo de áudio antes de transmitir. O indicador Cable input L/R mostra os picos recebidos pelo módulo em dBFS.
+Se a versão do aplicativo não oferecer Left e Right, valide o mapeamento real do dispositivo de áudio antes de transmitir. O indicador Cable input mostra os picos recebidos pelo módulo em dBFS.
 
 ## Painel e estados
 
@@ -70,7 +62,7 @@ Se a versão do aplicativo não oferecer Left e Right, valide o mapeamento real 
 | Freq. TX | Frequência de dial recebida pelo CAT, exibida em MHz |
 | TX output | Saída física selecionada, TX1 ou TX2 |
 | Gain Pluto | Ganho de hardware aplicado à saída selecionada |
-| Cable input L/R | Picos dos dois canais de entrada do cabo virtual |
+| Cable input | Picos dos dois canais de entrada do cabo virtual, retidos por 1 segundo, com queda de 18 dB/s |
 | RX sink | Estado da saída de áudio do Radio |
 | Last TX event | Horário e causa do último evento de parada ou erro |
 
@@ -86,10 +78,10 @@ A confirmação IIO indica que a escrita de powerdown foi aceita. A queda efetiv
 
 ## Diagnóstico
 
-O arquivo `~/Library/Application Support/sdrpp-qo100/qo100_bridge.log` contém os eventos com horário. Para acompanhar as últimas linhas sem modificar o arquivo
+O arquivo `<perfil ativo do SDR++>/qo100_bridge.log` contém os eventos com horário. Para acompanhar as últimas linhas sem modificar o arquivo
 
 ```sh
-tail -f "$HOME/Library/Application Support/sdrpp-qo100/qo100_bridge.log"
+tail -f "/caminho/do/perfil/qo100_bridge.log"
 ```
 
 | Sintoma | Verificações |
