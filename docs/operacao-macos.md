@@ -19,12 +19,9 @@ O ganho RX é sempre automático na ponte e independe do volume do SDR++. O alvo
 
 ## Instalação
 
-1. Instale o SDR++ compatível e um cabo virtual estéreo, como VB-Cable.
-2. Abra o SDR++ original uma vez para criar o perfil inicial.
-3. Compile o módulo conforme o README e instale somente `qo100_bridge.dylib` no diretório de módulos configurado no SDR++.
-4. Crie uma instância de `qo100_bridge` no gerenciador de módulos. Reinicie o SDR++ se necessário.
+Baixe `qo100_bridge.dylib` em **Assets** na [última release](https://github.com/albertovm/QO100-Bridge-SDRplusplus/releases/latest). Siga os passos de instalação no [README](../README.md) para registrar o módulo no perfil do SDR++ original. A versão distribuída é para Apple Silicon e exige ABI compatível.
 
-O macOS pode solicitar acesso ao microfone e à rede local. O acesso ao microfone também é usado para ler a entrada do cabo virtual.
+O macOS pode solicitar acesso ao microfone e à rede local. O acesso ao microfone é usado para ler a entrada do cabo virtual.
 
 ## Configuração do SDR++
 

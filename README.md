@@ -12,7 +12,46 @@ O módulo `qo100_bridge.dylib` integra o áudio RX/TX do WSJT-X ao Pluto e ofere
 
 O Source original continua dependendo de sua própria descoberta de dispositivos. Se ele não detectar o Pluto ou não salvar um IPv4 na descrição, a ponte não consegue determinar com segurança o endereço selecionado e mantém o TX desarmado.
 
-## Compilar e instalar
+## Baixar o módulo pronto
+
+1. Abra a [página de releases](https://github.com/albertovm/QO100-Bridge-SDRplusplus/releases/latest).
+2. Em **Assets**, baixe [qo100_bridge.dylib](https://github.com/albertovm/QO100-Bridge-SDRplusplus/releases/latest/download/qo100_bridge.dylib). O arquivo é para macOS Apple Silicon.
+3. O arquivo `qo100_bridge.dylib.sha256` na mesma release permite conferir a integridade do download.
+
+## Instalar no SDR++ original
+
+Feche o SDR++. Os passos abaixo mantêm o aplicativo e os outros módulos intactos. Usam o perfil padrão do macOS. Se você usa um perfil personalizado, substitua a pasta `sdrpp` pelo caminho desse perfil.
+
+1. No Terminal, copie o módulo baixado para a pasta do perfil.
+
+   ```sh
+   mkdir -p "$HOME/Library/Application Support/sdrpp/modules"
+   cp "$HOME/Downloads/qo100_bridge.dylib" "$HOME/Library/Application Support/sdrpp/modules/"
+   ```
+
+2. Faça backup da configuração e abra o arquivo para edição.
+
+   ```sh
+   cp "$HOME/Library/Application Support/sdrpp/config.json" "$HOME/Library/Application Support/sdrpp/config.json.bak"
+   nano "$HOME/Library/Application Support/sdrpp/config.json"
+   ```
+
+3. Na lista JSON `modules`, adicione o caminho absoluto do arquivo. Preserve os itens existentes. Para ver o caminho correto, execute `echo "$HOME/Library/Application Support/sdrpp/modules/qo100_bridge.dylib"` em outro Terminal. Exemplo
+
+   ```json
+   "modules": [
+       "/Users/SEU_USUARIO/Library/Application Support/sdrpp/modules/qo100_bridge.dylib"
+   ]
+   ```
+
+   Se a lista já tiver itens, separe-os por vírgulas. Não use `~` ou `$HOME` dentro do JSON. No nano, salve com Ctrl+O, Enter e saia com Ctrl+X.
+
+4. Abra o SDR++. Em **Module Manager**, crie uma instância do tipo `qo100_bridge` com o nome `QO100 Bridge`.
+5. Selecione o PlutoSDR Source original e o cabo estéreo no painel da ponte. Configure o WSJT-X conforme o [guia de operação](docs/operacao-macos.md).
+
+A release foi compilada para Apple Silicon. A versão do SDR++ precisa ter ABI e bibliotecas compatíveis com o SDK usado. Se o módulo não aparecer, confira o log do SDR++ para erros de carregamento. O perfil padrão fica em `~/Library/Application Support/sdrpp`.
+
+## Compilar
 
 Requer Xcode Command Line Tools, CMake, Python 3 e um pacote SDR++ compatível com as bibliotecas PortAudio e IIO. O SDK usado na compilação está fixado em scripts/prepare-sdk.sh.
 
@@ -22,14 +61,6 @@ Requer Xcode Command Line Tools, CMake, Python 3 e um pacote SDR++ compatível c
 ./scripts/test-cat.sh
 ```
 
-O resultado é `dist/Plugins/qo100_bridge.dylib`. O script não gera nem instala um Pluto Source alternativo.
+O resultado é `dist/Plugins/qo100_bridge.dylib`. O script não gera nem instala um Pluto Source alternativo. Para copiar a ponte a um diretório existente, use `./scripts/install-module.sh /caminho/do/diretorio/de/modulos`.
 
-Feche o SDR++ antes de instalar. Copie o arquivo para o diretório de módulos configurado no SDR++ ou execute
-
-```sh
-./scripts/install-module.sh /caminho/do/diretorio/de/modulos
-```
-
-O instalador só copia a ponte e não substitui um arquivo existente. No SDR++, crie uma instância de `qo100_bridge` no gerenciador de módulos. Use o PlutoSDR Source já instalado. Se o pacote exigir assinatura para carregar extensões, siga o procedimento do distribuidor do SDR++; o instalador não reassina o aplicativo.
-
-Consulte o [guia de operação](docs/operacao-macos.md) e a [arquitetura](docs/desenvolvimento.md).
+Consulte também a [arquitetura](docs/desenvolvimento.md).
