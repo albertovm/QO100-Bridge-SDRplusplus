@@ -1,5 +1,7 @@
 # Arquitetura no macOS
 
+[English](architecture.md)
+
 | Caminho | Responsabilidade |
 | --- | --- |
 | src/module.cpp | Painel, sink, ganho RX e leitura do IP salvo pelo Source original |

@@ -1,5 +1,7 @@
 # Guia de operação no macOS
 
+[English](macos-operations.md)
+
 Este guia cobre o SDR++ original, o módulo QO100 Bridge e o WSJT-X/JTDX. A compilação foi validada em Apple Silicon. A potência e o espectro RF precisam de instrumentação externa.
 
 ## Caminho do sinal
@@ -23,7 +25,7 @@ O ganho RX é sempre automático na ponte e independe do volume do SDR++. O alvo
 
 ## Passo 2 — Instalação do módulo
 
-Baixe `qo100_bridge.dylib` em **Assets** na [última release](https://github.com/albertovm/QO100-Bridge-SDRplusplus/releases/latest). Siga os passos de instalação no [README](../README.md) para registrar o módulo no perfil do SDR++ original. A versão distribuída é para Apple Silicon e exige ABI compatível.
+Baixe `qo100_bridge.dylib` em **Assets** na [última release](https://github.com/albertovm/QO100-Bridge-SDRplusplus/releases/latest). Siga os passos de instalação no [README em português](../README.pt-BR.md) para registrar o módulo no perfil do SDR++ original. A versão distribuída é para Apple Silicon e exige ABI compatível.
 
 O macOS pode solicitar acesso ao microfone e à rede local. O acesso ao microfone é usado para ler a entrada do cabo virtual.
 
@@ -52,7 +54,7 @@ Faça esta etapa depois de instalar o VB-CABLE e criar a instância QO100 Bridge
    | Mode | USB |
    | Split Operation | None |
 
-   Se a porta CAT da ponte for diferente, use a mesma porta no Network Server. Desative outros servidores CAT que estejam usando essa porta.
+   Se a porta CAT da ponte for diferente, use a mesma porta no Network Server. Mantenha o Rigctl Server original do SDR++ desativado ao usar a ponte. Não compartilhe a porta com outro servidor.
 
 3. Clique em **Test CAT**. A ponte deve mostrar o cliente conectado. Mantenha **Test PTT**, **Tune** e **Enable Tx** desativados nesta verificação.
 4. Abra a aba **Audio** e configure:
@@ -93,6 +95,8 @@ Com o módulo, CAT e Pluto disponíveis, a ponte se arma automaticamente. O TX c
 
 Trocar o Sink do stream Radio ou parar esse stream solicita o desligamento da ponte. O módulo libera o PTT, desarma o TX e encerra o servidor CAT. Para retomar, selecione QO100 RX Left e pressione Start no CAT.
 
+O Bridge salva o último estado de Start/Stop do CAT e o restaura ao abrir o SDR++. O fechamento normal preserva a preferência. Se a troca do Sink interromper o Bridge enquanto o SDR++ estiver aberto, Stop também será salvo.
+
 O monitor independente solicita powerdown por uma conexão IIO separada e cancela o buffer quando detecta uma condição de parada. O limite de transmissão é de 20 segundos. A ponte também interrompe em caso de silêncio prolongado, mudança de frequência ou falha IIO. O intervalo CAT aceito é de 2400,040 a 2400,077 MHz.
 
 A confirmação IIO indica que a escrita de powerdown foi aceita. A queda efetiva da RF precisa ser verificada com instrumentação. Antes de conectar a cadeia de transmissão, valide com carga adequada, potência reduzida e medidor de potência. A autorização e os limites aplicáveis à operação continuam sob responsabilidade do operador.
@@ -118,9 +122,8 @@ tail -f "/caminho/do/perfil/qo100_bridge.log"
 | TX powerdown unconfirmed | A confirmação IIO falhou. Interrompa a cadeia RF por meio independente e verifique o equipamento antes de retomar. |
 
 O CAT não tem autenticação. Mantenha o servidor em loopback quando WSJT-X e SDR++ estiverem no mesmo Mac. Use apenas um controlador de PTT por vez.
-## Escuta simultânea no Mac
 
-O Bridge salva o estado de Start/Stop do CAT. Ao reabrir o SDR++, restaura o último estado escolhido. O fechamento normal preserva essa preferência. Se a troca do Sink interromper o Bridge enquanto o SDR++ estiver aberto, o estado Stop também será salvo.
+## Escuta simultânea no Mac
 
 Com **QO100 RX Left** selecionado em Sinks → Radio, marque **Listen to SDR audio** e escolha **Listen output**. A opção **Mac default** usa a saída padrão do macOS. Também é possível selecionar um dispositivo estéreo específico.
 

@@ -1,74 +1,76 @@
-# QO100 Bridge para SDR++ no macOS
+# QO100 Bridge for SDR++ on macOS
 
-O módulo `qo100_bridge.dylib` integra o áudio RX/TX do WSJT-X ao Pluto e oferece CAT. O SDR++ e o PlutoSDR Source permanecem originais. A compilação foi feita para Apple Silicon e exige uma ABI compatível com o SDR++ instalado.
+[Português (Brasil)](README.pt-BR.md)
 
-## Funcionamento
+`qo100_bridge.dylib` connects SDR++ receive audio and a Pluto transmitter to a CAT-controlled digital-mode application. SDR++ and the original PlutoSDR Source remain unchanged. The distributed build targets Apple Silicon and requires a compatible SDR++ ABI.
 
-- O módulo registra o sink QO100 RX Left e o seleciona para o stream Radio.
-- O RX é enviado ao canal esquerdo do VB-Cable. A ponte regula o nível automaticamente, antes do volume do SDR++, para um alvo de pico de −20 dBFS, com limite de −6 dBFS.
-- O TX usa o canal direito do VB-Cable e recebe frequência e PTT pelo CAT.
-- O endereço do Pluto é lido da descrição do dispositivo salva pelo PlutoSDR Source original no perfil ativo do SDR++. O source precisa estar selecionado e a descrição deve conter um IPv4.
-- A ponte não altera o volume nem o código do SDR++, do Source ou de outros módulos.
+## How it works
 
-O Source original continua dependendo de sua própria descoberta de dispositivos. Se ele não detectar o Pluto ou não salvar um IPv4 na descrição, a ponte não consegue determinar com segurança o endereço selecionado e mantém o TX desarmado.
+- The bridge registers **QO100 RX Left** and selects it for the Radio stream.
+- RX is sent to the left channel of VB-Cable. The bridge automatically regulates the peak level toward −20 dBFS, with a −6 dBFS ceiling, independently of SDR++ volume.
+- TX uses the right channel of VB-Cable. CAT supplies the frequency and PTT state.
+- The bridge reads the Pluto IPv4 address from the device description saved by the original PlutoSDR Source in the active SDR++ profile. The source must be selected and its saved description must contain an IPv4 address.
+- Optional listening uses a separate audio output and follows the Radio volume in SDR++.
 
-## Baixar o módulo pronto
+If the source cannot discover the Pluto or does not save its IPv4 address, the bridge cannot reliably identify it and keeps TX disarmed. A CAT connection or a software TX indication does not confirm RF output.
 
-1. Abra a [página de releases](https://github.com/albertovm/QO100-Bridge-SDRplusplus/releases/latest).
-2. Em **Assets**, baixe [qo100_bridge.dylib](https://github.com/albertovm/QO100-Bridge-SDRplusplus/releases/latest/download/qo100_bridge.dylib). O arquivo é para macOS Apple Silicon.
-3. O arquivo `qo100_bridge.dylib.sha256` na mesma release permite conferir a integridade do download.
+## Download
 
-## Passo 1 — Pré-instalação do VB-CABLE no macOS
+1. Open the [latest release](https://github.com/albertovm/QO100-Bridge-SDRplusplus/releases/latest).
+2. Under **Assets**, download [qo100_bridge.dylib](https://github.com/albertovm/QO100-Bridge-SDRplusplus/releases/latest/download/qo100_bridge.dylib). The build is for macOS Apple Silicon.
+3. Use the accompanying `qo100_bridge.dylib.sha256` to verify the download. In the download directory, compare the output of `shasum -a 256 qo100_bridge.dylib` with the published checksum.
 
-**Antes de instalar ou usar o QO100 Bridge, instale o VB-CABLE para macOS.** Ele conecta o áudio do SDR++ ao WSJT-X/JTDX.
+## 1. Install VB-CABLE first
 
-1. Acesse a [página oficial do VB-CABLE](https://vb-audio.com/Cable/).
-2. Baixe o pacote **VBCable_MACDriver** para macOS, compatível com Intel e Apple Silicon.
-3. Abra o ZIP e o DMG e execute o instalador seguindo as instruções do fabricante.
-4. Depois de instalar, confira se o dispositivo VB-Cable aparece em **Configuração de Áudio e MIDI** no macOS. Configure entrada e saída em 48 kHz.
+**Install VB-CABLE for macOS before installing or using the bridge.** It carries audio between SDR++ and the digital-mode application.
 
-## Passo 2 — Instalar o módulo no SDR++ original
+1. Visit the [official VB-CABLE page](https://vb-audio.com/Cable/).
+2. Download **VBCable_MACDriver** for macOS.
+3. Open the ZIP and DMG and follow the manufacturer's installer instructions.
+4. In macOS **Audio MIDI Setup**, verify that the cable is present and set its input and output to 48 kHz.
 
-Feche o SDR++. Os passos abaixo mantêm o aplicativo e os outros módulos intactos. Usam o perfil padrão do macOS. Se você usa um perfil personalizado, substitua a pasta `sdrpp` pelo caminho desse perfil.
+## 2. Install the bridge
 
-1. No Terminal, copie o módulo baixado para a pasta do perfil.
+Close SDR++ first. These steps use the default profile and preserve the application and other modules. For a custom profile, replace `sdrpp` with its actual profile directory.
+
+1. Copy the downloaded module into the profile.
 
    ```sh
    mkdir -p "$HOME/Library/Application Support/sdrpp/modules"
    cp "$HOME/Downloads/qo100_bridge.dylib" "$HOME/Library/Application Support/sdrpp/modules/"
    ```
 
-2. Faça backup da configuração e abra o arquivo para edição.
+2. Back up and open the configuration.
 
    ```sh
    cp "$HOME/Library/Application Support/sdrpp/config.json" "$HOME/Library/Application Support/sdrpp/config.json.bak"
    nano "$HOME/Library/Application Support/sdrpp/config.json"
    ```
 
-3. Na lista JSON `modules`, adicione o caminho absoluto do arquivo. Preserve os itens existentes. Para ver o caminho correto, execute `echo "$HOME/Library/Application Support/sdrpp/modules/qo100_bridge.dylib"` em outro Terminal. Exemplo
+3. Add the absolute module path to the JSON `modules` array. Preserve existing entries and separate them with commas. Get the path with `echo "$HOME/Library/Application Support/sdrpp/modules/qo100_bridge.dylib"`. For example
 
    ```json
    "modules": [
-       "/Users/SEU_USUARIO/Library/Application Support/sdrpp/modules/qo100_bridge.dylib"
+       "/Users/YOUR_USER/Library/Application Support/sdrpp/modules/qo100_bridge.dylib"
    ]
    ```
 
-   Se a lista já tiver itens, separe-os por vírgulas. Não use `~` ou `$HOME` dentro do JSON. No nano, salve com Ctrl+O, Enter e saia com Ctrl+X.
+   Do not put `~` or `$HOME` in JSON. In nano, save with Ctrl+O, Enter, then exit with Ctrl+X.
 
-4. Abra o SDR++. Em **Module Manager**, crie uma instância do tipo `qo100_bridge` com o nome `QO100 Bridge`.
-5. Selecione o PlutoSDR Source original e o cabo estéreo no painel da ponte.
+4. Open SDR++. In **Module Manager**, create a `qo100_bridge` instance named **QO100 Bridge**.
+5. Select the original PlutoSDR Source and the stereo cable in the bridge panel. Grant macOS microphone and local network permissions if requested. Microphone permission is needed to read the virtual cable.
 
-A release foi compilada para Apple Silicon. A versão do SDR++ precisa ter ABI e bibliotecas compatíveis com o SDK usado. Se o módulo não aparecer, confira o log do SDR++ para erros de carregamento. O perfil padrão fica em `~/Library/Application Support/sdrpp`.
+If the module does not appear, check the SDR++ log for loading errors and verify the SDR++ ABI and architecture. Restart SDR++ after replacing the library.
 
-## Passo 3 — Configurar WSJT-X/JTDX
+## 3. Configure WSJT-X or JTDX
 
-Em **Radio**, selecione Hamlib NET rigctl, servidor `127.0.0.1:4533`, PTT CAT, modo USB e Split None. Em **Audio**, selecione VB-Cable com entrada Left e saída Right, a 48 kHz. Verifique o Test CAT com a transmissão desativada.
+After installation, open **Settings / Preferences → Radio** and select **Hamlib NET rigctl**, server `127.0.0.1:4533`, PTT method **CAT**, mode **USB**, and split **None**. In **Audio**, select VB-Cable input **Left** and output **Right**, at 48 kHz. Test CAT with transmission disabled. If the application lacks channel selection, verify routing before transmitting.
 
-O [guia de operação](docs/operacao-macos.md#passo-3--configurar-wsjtx-ou-jtdx) detalha a configuração e a verificação dos canais.
+The [macOS operations guide](docs/macos-operations.md) covers setup, monitoring, troubleshooting and FT8. The [architecture notes](docs/architecture.md) describe the module boundary.
 
-## Compilar
+## Build and test
 
-Requer Xcode Command Line Tools, CMake, Python 3 e um pacote SDR++ compatível com as bibliotecas PortAudio e IIO. O SDK usado na compilação está fixado em scripts/prepare-sdk.sh.
+Requirements include Xcode Command Line Tools, CMake, Python 3 and a compatible SDR++ bundle with PortAudio and IIO libraries. The SDK revision is pinned in `scripts/prepare-sdk.sh`.
 
 ```sh
 ./scripts/prepare-sdk.sh
@@ -77,8 +79,8 @@ Requer Xcode Command Line Tools, CMake, Python 3 e um pacote SDR++ compatível c
 ./scripts/test-audio-ring.sh
 ```
 
-O resultado é `dist/Plugins/qo100_bridge.dylib`. O script não gera nem instala um Pluto Source alternativo. Para copiar a ponte a um diretório existente, use `./scripts/install-module.sh /caminho/do/diretorio/de/modulos`.
+The output is `dist/Plugins/qo100_bridge.dylib`. The build does not install an alternative Pluto Source. To copy the module to an existing module directory, run `./scripts/install-module.sh /path/to/modules`.
 
-Consulte também a [arquitetura](docs/desenvolvimento.md).
+## Safety and limitations
 
-Para operação FT8, Full Duplex, diagnóstico de chamadas e medição de RF, consulte a seção [FT8 no QO-100](docs/operacao-macos.md#ft8-no-qo-100) do guia de operação.
+Use one CAT/PTT controller at a time. Keep CAT on loopback; it has no authentication. Verify the physical TX connector, use a suitable dummy load and low gain during initial tests, and confirm actual RF with appropriate instrumentation. The operator is responsible for authorization and band limits.
