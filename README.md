@@ -18,7 +18,16 @@ O Source original continua dependendo de sua própria descoberta de dispositivos
 2. Em **Assets**, baixe [qo100_bridge.dylib](https://github.com/albertovm/QO100-Bridge-SDRplusplus/releases/latest/download/qo100_bridge.dylib). O arquivo é para macOS Apple Silicon.
 3. O arquivo `qo100_bridge.dylib.sha256` na mesma release permite conferir a integridade do download.
 
-## Instalar no SDR++ original
+## Passo 1 — Pré-instalação do VB-CABLE no macOS
+
+**Antes de instalar ou usar o QO100 Bridge, instale o VB-CABLE para macOS.** Ele conecta o áudio do SDR++ ao WSJT-X/JTDX.
+
+1. Acesse a [página oficial do VB-CABLE](https://vb-audio.com/Cable/).
+2. Baixe o pacote **VBCable_MACDriver** para macOS, compatível com Intel e Apple Silicon.
+3. Abra o ZIP e o DMG e execute o instalador seguindo as instruções do fabricante.
+4. Depois de instalar, confira se o dispositivo VB-Cable aparece em **Configuração de Áudio e MIDI** no macOS. Configure entrada e saída em 48 kHz.
+
+## Passo 2 — Instalar o módulo no SDR++ original
 
 Feche o SDR++. Os passos abaixo mantêm o aplicativo e os outros módulos intactos. Usam o perfil padrão do macOS. Se você usa um perfil personalizado, substitua a pasta `sdrpp` pelo caminho desse perfil.
 

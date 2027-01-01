@@ -17,7 +17,11 @@ WSJT-X → Hamlib NET rigctl → 127.0.0.1:4533 → frequência e PTT
 
 O ganho RX é sempre automático na ponte e independe do volume do SDR++. O alvo é −20 dBFS de pico, com limite de −6 dBFS. O sink converte o áudio do Radio para mono e o envia ao canal esquerdo do cabo. O transmissor lê apenas o canal direito. Os dois aplicativos precisam usar o mesmo cabo estéreo a 48 kHz. A seleção de canais depende das opções disponíveis na versão do WSJT-X/JTDX.
 
-## Instalação
+## Passo 1 — Pré-instalação do VB-CABLE
+
+**Instale o VB-CABLE para macOS antes do módulo QO100 Bridge.** Baixe o pacote `VBCable_MACDriver` na [página oficial do VB-Audio](https://vb-audio.com/Cable/). Abra o ZIP e o DMG e siga o instalador do fabricante. Confira o dispositivo em Configuração de Áudio e MIDI e configure entrada e saída em 48 kHz.
+
+## Passo 2 — Instalação do módulo
 
 Baixe `qo100_bridge.dylib` em **Assets** na [última release](https://github.com/albertovm/QO100-Bridge-SDRplusplus/releases/latest). Siga os passos de instalação no [README](../README.md) para registrar o módulo no perfil do SDR++ original. A versão distribuída é para Apple Silicon e exige ABI compatível.
 
