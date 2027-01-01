@@ -37,21 +37,39 @@ O macOS pode solicitar acesso ao microfone e à rede local. O acesso ao microfon
 
 A frequência de recepção do SDR++ é independente da frequência TX recebida pelo CAT. Ajuste o RX conforme a frequência intermediária e o conversor da estação.
 
-## Configuração do WSJT-X
+## Passo 3 — Configurar WSJT-X ou JTDX
 
-| Campo | Valor |
-| --- | --- |
-| Rig | Hamlib NET rigctl |
-| Network Server | 127.0.0.1:4533 |
-| PTT Method | CAT |
-| Mode | USB |
-| Split | None |
-| Audio Input | VB-Cable, Left |
-| Audio Output | VB-Cable, Right |
+Faça esta etapa depois de instalar o VB-CABLE e criar a instância QO100 Bridge no SDR++. Os nomes dos menus podem variar entre versões do WSJT-X e JTDX.
 
-Se a porta CAT tiver sido alterada no módulo, use a mesma porta no WSJT-X. Test CAT verifica a conexão. Mantenha Test PTT e a transmissão desativados durante a configuração inicial.
+1. Abra o SDR++ e selecione o PlutoSDR original. Inicie o RX e confira se o painel QO100 Bridge mostra o IP do Pluto, `CAT ... listening` e `RX sink: Running`.
+2. No WSJT-X/JTDX, abra **Settings / Preferences → Radio** e configure:
 
-Se a versão do aplicativo não oferecer Left e Right, valide o mapeamento real do dispositivo de áudio antes de transmitir. O indicador Cable input mostra os picos recebidos pelo módulo em dBFS.
+   | Campo | Valor |
+   | --- | --- |
+   | Rig | Hamlib NET rigctl |
+   | Network Server | 127.0.0.1:4533 |
+   | PTT Method | CAT |
+   | Mode | USB |
+   | Split Operation | None |
+
+   Se a porta CAT da ponte for diferente, use a mesma porta no Network Server. Desative outros servidores CAT que estejam usando essa porta.
+
+3. Clique em **Test CAT**. A ponte deve mostrar o cliente conectado. Mantenha **Test PTT**, **Tune** e **Enable Tx** desativados nesta verificação.
+4. Abra a aba **Audio** e configure:
+
+   | Campo | Dispositivo | Canal |
+   | --- | --- | --- |
+   | Input | VB-Cable | Left |
+   | Output | VB-Cable | Right |
+
+   Os nomes dos dispositivos podem incluir `VB-CABLE`, `CABLE Input` ou `CABLE Output`. Escolha o cabo virtual instalado. O dispositivo de reprodução recebe áudio em CABLE Input e o de gravação o entrega por CABLE Output. Use 48 kHz em ambos no macOS.
+
+5. Salve as configurações. Confira a recepção e as decodificações. No painel da ponte, `Cable input: RX left` deve indicar sinal e `TX right` deve permanecer baixo em repouso.
+6. Escolha no WSJT-X/JTDX uma frequência de dial TX dentro do intervalo aceito pela ponte, 2400,040–2400,077 MHz. Confira `Freq. TX` no painel. O RX do SDR++ é sintonizado separadamente conforme o conversor da estação.
+
+Se a versão instalada não oferecer seleção Left/Right, não use Mono sem verificar o mapeamento. Confirme que a saída do WSJT-X chega apenas ao canal direito e a entrada recebe o esquerdo antes de transmitir.
+
+Consulte o [guia oficial do WSJT-X](https://wsjt.sourceforge.io/wsjtx-main_en.html) para os controles de rádio e áudio.
 
 ## Painel e estados
 

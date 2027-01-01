@@ -56,9 +56,15 @@ Feche o SDR++. Os passos abaixo mantêm o aplicativo e os outros módulos intact
    Se a lista já tiver itens, separe-os por vírgulas. Não use `~` ou `$HOME` dentro do JSON. No nano, salve com Ctrl+O, Enter e saia com Ctrl+X.
 
 4. Abra o SDR++. Em **Module Manager**, crie uma instância do tipo `qo100_bridge` com o nome `QO100 Bridge`.
-5. Selecione o PlutoSDR Source original e o cabo estéreo no painel da ponte. Configure o WSJT-X conforme o [guia de operação](docs/operacao-macos.md).
+5. Selecione o PlutoSDR Source original e o cabo estéreo no painel da ponte.
 
 A release foi compilada para Apple Silicon. A versão do SDR++ precisa ter ABI e bibliotecas compatíveis com o SDK usado. Se o módulo não aparecer, confira o log do SDR++ para erros de carregamento. O perfil padrão fica em `~/Library/Application Support/sdrpp`.
+
+## Passo 3 — Configurar WSJT-X/JTDX
+
+Em **Radio**, selecione Hamlib NET rigctl, servidor `127.0.0.1:4533`, PTT CAT, modo USB e Split None. Em **Audio**, selecione VB-Cable com entrada Left e saída Right, a 48 kHz. Verifique o Test CAT com a transmissão desativada.
+
+O [guia de operação](docs/operacao-macos.md#passo-3--configurar-wsjtx-ou-jtdx) detalha a configuração e a verificação dos canais.
 
 ## Compilar
 
