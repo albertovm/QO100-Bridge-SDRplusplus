@@ -113,13 +113,19 @@ std::string CatServer::command(const std::string& line, bool& quit) {
         return "RPRT -11\n";
     }
     if (cmd=="F" || cmd=="\\set_freq") {
+        // Invalid frequency commands must never leave a transmission active.
+        auto rejectFrequency=[this]() {
+            state.releasePtt();
+            return std::string("RPRT -1\n");
+        };
+        if(a.empty() || !b.empty()) return rejectFrequency();
         try {
             size_t n=0; double value=std::stod(a,&n);
-            if(n!=a.size() || !std::isfinite(value) || value<loHz || value>hiHz) return "RPRT -1\n";
+            if(n!=a.size() || !std::isfinite(value) || value<loHz || value>hiHz) return rejectFrequency();
             auto f=(int64_t)std::llround(value);
             if(state.ptt.load() && f!=state.frequency.load()) { state.releasePtt(); return "RPRT -1\n"; }
             state.frequency=f; return "RPRT 0\n";
-        } catch (...) { return "RPRT -1\n"; }
+        } catch (...) { return rejectFrequency(); }
     }
     if (cmd=="T" || cmd=="\\set_ptt") {
         if(a=="0") { state.releasePtt(); return "RPRT 0\n"; }

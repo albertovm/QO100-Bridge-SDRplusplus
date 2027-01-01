@@ -311,6 +311,8 @@ class BridgeModule : public ModuleManager::Instance {
     CatServer cat{catState};
     TxEngine tx{catState};
     bool enabled=true, initialized=false, registered=false;
+    bool desiredRunning=true;
+    std::atomic<bool> sinkStopped{false};
     std::atomic<bool> catRunning{false};
     std::atomic<bool> monitorStop{true};
     std::atomic<bool> monitorDone{true};
@@ -318,7 +320,7 @@ class BridgeModule : public ModuleManager::Instance {
     std::atomic<bool> armRequested{false};
     void startMonitor() {
         if(monitor.joinable() || !catRunning) return;
-        monitorStop=false;monitorDone=false;
+        sinkStopped=false;monitorStop=false;monitorDone=false;
         std::string device=cableName();
         int selectedPort=txPort;
         auto sinkGeneration=radioSinkStops.load();
@@ -327,6 +329,7 @@ class BridgeModule : public ModuleManager::Instance {
             while(!monitorStop.load()) {
                 if(radioSinkStops.load()!=sinkGeneration) {
                     bridgeLog("Stopping bridge: Radio sink changed or stopped");
+                    sinkStopped=true;
                     tx.requestStop();
                     break;
                 }
@@ -389,13 +392,19 @@ class BridgeModule : public ModuleManager::Instance {
     }
     void save() {
         cfg.acquire();cfg.conf.erase("address");cfg.conf["device"]=cableName();
+        cfg.conf["start_on_launch"]=desiredRunning;
         cfg.conf["tx_gain_db"]=txGain;cfg.conf["tx_port"]=txPort;cfg.conf["bind_address"]=bindAddress;cfg.conf["port"]=port;cfg.conf["frequency"]=catState.frequency.load();cfg.release(true);
     }
     static void draw(void* ctx) {static_cast<BridgeModule*>(ctx)->menu();}
     void menu() {
         // Reap a completed monitor only. Never join the TX worker from
         // the render thread while Stop is still being processed.
-        if(monitor.joinable() && monitorDone.load()) monitor.join();
+        if(monitor.joinable() && monitorDone.load()) {
+            monitor.join();
+            // Persist an automatic sink stop only while the UI is still
+            // running. Shutdown must retain the previous user state.
+            if(sinkStopped.exchange(false)) {desiredRunning=false;save();}
+        }
         std::string address=selectedPlutoIp();
         ImGui::Text("Pluto Source: %s",address.empty() ? "not selected" : address.c_str());
         ImGui::Text("CAT %s:%d: %s",bindAddress.c_str(),port,catRunning ? "listening" : "stopped");
@@ -442,7 +451,7 @@ class BridgeModule : public ModuleManager::Instance {
             ImGui::InputInt("Listen port",&port);
             if(ImGui::Button("Start")) {
                 if(port<1 || port>65535) error="CAT: invalid port (1-65535)";
-                else {startCat();save();}
+                else {startCat();desiredRunning=catRunning.load();save();}
             }
         } else {
             if(bindAddress!="127.0.0.1") ImGui::TextWrapped("Warning: CAT has no authentication. Use only a trusted network.");
@@ -451,6 +460,7 @@ class BridgeModule : public ModuleManager::Instance {
                 tx.requestStop();
                 monitorWake.notify_all();
                 catRunning=false;error.clear();
+                desiredRunning=false;save();
             }
         }
         if(!catRunning && bindAddress!="127.0.0.1")
@@ -461,6 +471,8 @@ class BridgeModule : public ModuleManager::Instance {
 public:
     explicit BridgeModule(std::string n) : name(std::move(n)) {
         cfg.acquire();
+        if(cfg.conf.contains("start_on_launch") && cfg.conf["start_on_launch"].is_boolean())
+            desiredRunning=cfg.conf["start_on_launch"].get<bool>();
         if(cfg.conf.contains("device")) setCable(cfg.conf["device"].get<std::string>());
         if(cfg.conf.contains("listen_enabled") && cfg.conf["listen_enabled"].is_boolean())
             listenEnabled=cfg.conf["listen_enabled"].get<bool>();
@@ -493,10 +505,10 @@ public:
     void postInit() override {
         if(enabled && initialized) {
             registerSink();
-            startCat();
+            if(desiredRunning) startCat();
         }
     }
-    void enable() override {enabled=true;if(initialized) {registerSink();startCat();}}
+    void enable() override {enabled=true;if(initialized) {registerSink();if(desiredRunning) startCat();}}
     void disable() override {enabled=false;stopMonitor();cat.stop();catRunning=false;unregisterSink();bridgeLog("Module disabled");}
     bool isEnabled() override {return enabled;}
 };

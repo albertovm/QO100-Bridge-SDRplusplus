@@ -120,6 +120,8 @@ tail -f "/caminho/do/perfil/qo100_bridge.log"
 O CAT não tem autenticação. Mantenha o servidor em loopback quando WSJT-X e SDR++ estiverem no mesmo Mac. Use apenas um controlador de PTT por vez.
 ## Escuta simultânea no Mac
 
+O Bridge salva o estado de Start/Stop do CAT. Ao reabrir o SDR++, restaura o último estado escolhido. O fechamento normal preserva essa preferência. Se a troca do Sink interromper o Bridge enquanto o SDR++ estiver aberto, o estado Stop também será salvo.
+
 Com **QO100 RX Left** selecionado em Sinks → Radio, marque **Listen to SDR audio** e escolha **Listen output**. A opção **Mac default** usa a saída padrão do macOS. Também é possível selecionar um dispositivo estéreo específico.
 
 O volume de Radio do SDR++ controla apenas a escuta. O sinal enviado ao VB-Cable continua com ganho automático independente. O módulo evita selecionar o próprio cabo como saída de escuta. Desmarque a opção para desligar a escuta.

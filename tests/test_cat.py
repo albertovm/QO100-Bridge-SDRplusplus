@@ -43,6 +43,10 @@ try:
         assert exchange(first, "f") == "2400060055\n"
         assert exchange(first, "F 2400061000") == "RPRT 0\n"
         assert exchange(first, "F 1000000") == "RPRT -1\n"
+        for malformed in ["F", "F abc", "F 1e9999", "F nan", "F 2400061000 extra"]:
+            assert exchange(first, "T 1") == "RPRT 0\n"
+            assert exchange(first, malformed) == "RPRT -1\n"
+            assert exchange(first, "t") == "0\n"
         assert exchange(first, "T 1") == "RPRT 0\n"
         assert exchange(second, "T 1") == "RPRT -1\n"
         assert exchange(second, "+T 1") == "set_ptt: 1\nRPRT -1\n"
