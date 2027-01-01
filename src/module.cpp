@@ -1,5 +1,6 @@
 #include "cat.hpp"
 #include "engine.hpp"
+#include "audio_capture_ring.hpp"
 #include "log.hpp"
 #include <module.h>
 #include <core.h>
@@ -13,6 +14,7 @@
 #include <atomic>
 #include <algorithm>
 #include <mutex>
+#include <condition_variable>
 #include <string>
 #include <thread>
 #include <vector>
@@ -33,26 +35,111 @@ static ConfigManager cfg;
 static std::mutex deviceMutex;
 static std::string cable="VB-Cable";
 static std::string rxState="Stopped";
+static std::string listenDevice;
+static std::string listenState="Off";
+static std::atomic<bool> listenEnabled{false};
+static std::atomic<unsigned> listenRevision{0};
+static std::atomic<uint64_t> radioSinkStops{0};
+static std::condition_variable monitorWake;
+static std::mutex monitorWaitMutex;
 static std::string cableName() { std::lock_guard<std::mutex> l(deviceMutex); return cable; }
 static void setCable(const std::string& s) { std::lock_guard<std::mutex> l(deviceMutex); cable=s; }
 static void setRxState(const std::string& s) { std::lock_guard<std::mutex> l(deviceMutex); rxState=s; }
 static std::string getRxState() { std::lock_guard<std::mutex> l(deviceMutex); return rxState; }
 
+static int playbackCallback(const void*,void* output,unsigned long frames,
+                            const PaStreamCallbackTimeInfo*,PaStreamCallbackFlags,void* context) {
+    auto* dst=static_cast<float*>(output);
+    size_t n=static_cast<AudioCaptureRing*>(context)->popAvailable(dst,frames);
+    std::fill(dst+2*n,dst+2*frames,0.0f);
+    return paContinue;
+}
+
+static std::string getListenDevice() {
+    std::lock_guard<std::mutex> l(deviceMutex);
+    return listenDevice;
+}
+static void setListenState(const std::string& state) {
+    std::lock_guard<std::mutex> l(deviceMutex);
+    listenState=state;
+}
+static std::string getListenState() {
+    std::lock_guard<std::mutex> l(deviceMutex);
+    return listenState;
+}
+
+static void configureListen(bool enabled,const std::string& device) {
+    {
+        std::lock_guard<std::mutex> l(deviceMutex);
+        listenDevice=device;
+        listenEnabled=enabled;
+        listenRevision.fetch_add(1);
+    }
+    cfg.acquire();
+    cfg.conf["listen_enabled"]=enabled;
+    cfg.conf["listen_device"]=device;
+    cfg.release(true);
+}
+
 class CableSink : public SinkManager::Sink {
     SinkManager::Stream* stream;
+    bool radio;
+    std::atomic<bool> started{false};
     std::atomic<dsp::stream<dsp::stereo_t>*> preVolume{nullptr};
     PaStream* audio=nullptr;
     std::thread thread;
+    std::thread listenThread;
+    AudioCaptureRing listenRing;
     std::atomic<bool> stopping{false};
+    void runListen() {
+        PaStream* output=nullptr;
+        unsigned revision=~0u;
+        while(!stopping.load()) {
+            unsigned next=listenRevision.load();
+            if(next!=revision) {
+                if(output) {Pa_AbortStream(output);Pa_CloseStream(output);output=nullptr;}
+                float discarded[512];
+                while(listenRing.popAvailable(discarded,256)) {}
+                revision=next;
+                if(listenEnabled.load()) {
+                    std::string name=getListenDevice();
+                    int id=paNoDevice;
+                    if(name.empty()) id=Pa_GetDefaultOutputDevice();
+                    else for(int i=0;i<Pa_GetDeviceCount();i++) {
+                        auto* d=Pa_GetDeviceInfo(i);
+                        if(d && name==d->name && d->maxOutputChannels>=2) {id=i;break;}
+                    }
+                    auto* d=id==paNoDevice ? nullptr : Pa_GetDeviceInfo(id);
+                    // Never send the monitor back into the digital cable.
+                    if(d && d->maxOutputChannels>=2 && cableName()!=d->name) {
+                        PaStreamParameters p{};p.device=id;p.channelCount=2;
+                        p.sampleFormat=paFloat32;p.suggestedLatency=d->defaultLowOutputLatency;
+                        if(Pa_OpenStream(&output,nullptr,&p,48000,256,paNoFlag,playbackCallback,&listenRing)!=paNoError)
+                            output=nullptr;
+                        else if(Pa_StartStream(output)!=paNoError) {Pa_CloseStream(output);output=nullptr;}
+                    }
+                    if(!output) {
+                        setListenState("Unavailable or digital cable selected");
+                        bridgeLog("Listen output unavailable or selected digital cable");
+                    } else setListenState("Running");
+                } else setListenState("Off");
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        }
+        if(output) {Pa_AbortStream(output);Pa_CloseStream(output);}
+        setListenState("Stopped");
+    }
 public:
-    explicit CableSink(SinkManager::Stream* s) : stream(s) { stream->setSampleRate(48000); }
+    explicit CableSink(SinkManager::Stream* s,bool isRadio) : stream(s),radio(isRadio) { stream->setSampleRate(48000); }
     ~CableSink() override { stop(); }
-    static SinkManager::Sink* create(SinkManager::Stream* s,std::string,void*) { return new CableSink(s); }
+    static SinkManager::Sink* create(SinkManager::Stream* s,std::string name,void*) { return new CableSink(s,name=="Radio"); }
     void start() override {
         if(thread.joinable()) return;
-        stopping=false;stream->sinkOut->clearReadStop();
+        started=true;stopping=false;stream->sinkOut->clearReadStop();
+        if(radio) listenThread=std::thread([this] {runListen();});
         setRxState("Opening cable");
         thread=std::thread([this] {
+            AudioCaptureRing playback;
             int id=-1;
             std::string name=cableName();
             for(int i=0;i<Pa_GetDeviceCount();i++) {
@@ -62,7 +149,7 @@ public:
             if(id<0) {setRxState("Stereo cable not found");return;}
             PaStreamParameters out{};out.device=id;out.channelCount=2;out.sampleFormat=paFloat32;
             out.suggestedLatency=Pa_GetDeviceInfo(id)->defaultLowOutputLatency;
-            if(Pa_OpenStream(&audio,nullptr,&out,48000,256,paNoFlag,nullptr,nullptr)!=paNoError) {
+            if(Pa_OpenStream(&audio,nullptr,&out,48000,256,paNoFlag,playbackCallback,&playback)!=paNoError) {
                 audio=nullptr;setRxState("Cannot open cable output at 48 kHz");return;
             }
             if(stopping || Pa_StartStream(audio)!=paNoError) {
@@ -76,6 +163,7 @@ public:
             preVolume.store(raw);
             if(stopping) raw->stopReader();
             std::vector<float> samples;
+            std::vector<float> listenSamples;
             float gainDb=0.0f;
             while(!stopping) {
                 int n=stream->sinkOut->read();
@@ -83,6 +171,15 @@ public:
                 int rawN=raw->read();
                 if(rawN<0) {stream->sinkOut->flush();break;}
                 int frames=std::min(n,rawN);
+                if(radio && listenEnabled.load()) {
+                    listenSamples.resize(2*frames);
+                    for(int i=0;i<frames;i++) {
+                        auto v=stream->sinkOut->readBuf[i];
+                        listenSamples[2*i]=v.l;listenSamples[2*i+1]=v.r;
+                    }
+                    // Monitoring must never block the digital RX path.
+                    listenRing.push(listenSamples.data(),frames);
+                }
                 const auto* input=raw->readBuf;
                 samples.resize(2*frames);
                 float peak=0.0f;
@@ -110,30 +207,66 @@ public:
                 }
                 stream->sinkOut->flush();
                 raw->flush();
-                PaError result=Pa_WriteStream(audio,samples.data(),frames);
-                // Blocking PortAudio streams can report an underflow after
-                // accepting the samples. Continue receiving in that case.
-                if(result!=paNoError && result!=paOutputUnderflowed && !stopping) {
-                    std::string detail=std::string(Pa_GetErrorText(result))+" ("+std::to_string(result)+")";
-                    setRxState("Audio write failed: "+detail);
-                    bridgeLog("RX sink: "+detail);
-                    break;
+                size_t sent=0;
+                auto progress=std::chrono::steady_clock::now();
+                while(sent<(size_t)frames && !stopping) {
+                    size_t written=playback.push(samples.data()+2*sent,frames-sent);
+                    sent+=written;
+                    if(written) progress=std::chrono::steady_clock::now();
+                    else {
+                        if(std::chrono::steady_clock::now()-progress>std::chrono::seconds(2)) {
+                            setRxState("Audio output stalled");
+                            bridgeLog("RX sink: audio output stalled");
+                            break;
+                        }
+                        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    }
                 }
+                if(sent<(size_t)frames) break;
             }
             Pa_AbortStream(audio);Pa_CloseStream(audio);audio=nullptr;
         });
     }
     void stop() override {
+        if(started.exchange(false) && radio) {
+            radioSinkStops.fetch_add(1);
+            monitorWake.notify_all();
+        }
         stopping=true;
-        if(thread.joinable()) {
+        bool hadWorker=thread.joinable();
+        if(hadWorker) {
             stream->sinkOut->stopReader();
             if(auto* raw=preVolume.load()) raw->stopReader();
             thread.join();
         }
+        if(listenThread.joinable()) listenThread.join();
         if(auto* raw=preVolume.exchange(nullptr)) stream->unbindStream(raw);
+        // stopReader is used to wake our worker. Restore the shared SDR++
+        // output before the next sink starts, and discard any pending block.
+        if(hadWorker) {
+            stream->sinkOut->flush();
+            stream->sinkOut->clearReadStop();
+        }
         setRxState("Stopped");
     }
-    void menuHandler() override { ImGui::TextUnformatted("QO-100 RX: cable left channel"); }
+    void menuHandler() override {
+        ImGui::TextUnformatted("QO-100 RX: cable left channel");
+        if(!radio) return;
+        bool enabled=listenEnabled.load();
+        if(ImGui::Checkbox("Listen to SDR audio",&enabled)) configureListen(enabled,getListenDevice());
+        std::string selected=getListenDevice();
+        const char* label=selected.empty() ? "Mac default" : selected.c_str();
+        if(ImGui::BeginCombo("Listen output",label)) {
+            if(ImGui::Selectable("Mac default",selected.empty())) configureListen(enabled,"");
+            for(int i=0;i<Pa_GetDeviceCount();i++) {
+                auto* d=Pa_GetDeviceInfo(i);
+                if(!d || d->maxOutputChannels<2 || cableName()==d->name) continue;
+                if(ImGui::Selectable(d->name,selected==d->name)) configureListen(enabled,d->name);
+            }
+            ImGui::EndCombo();
+        }
+        if(enabled) ImGui::Text("Listen: %s",getListenState().c_str());
+    }
 };
 
 // Read the stock Pluto source's saved device description in the active
@@ -177,31 +310,46 @@ class BridgeModule : public ModuleManager::Instance {
     CatState catState;
     CatServer cat{catState};
     TxEngine tx{catState};
-    bool enabled=true, initialized=false, registered=false, catRunning=false;
+    bool enabled=true, initialized=false, registered=false;
+    std::atomic<bool> catRunning{false};
     std::atomic<bool> monitorStop{true};
+    std::atomic<bool> monitorDone{true};
     std::thread monitor;
     std::atomic<bool> armRequested{false};
     void startMonitor() {
         if(monitor.joinable() || !catRunning) return;
-        monitorStop=false;
+        monitorStop=false;monitorDone=false;
         std::string device=cableName();
         int selectedPort=txPort;
-        monitor=std::thread([this,device,selectedPort] {
+        auto sinkGeneration=radioSinkStops.load();
+        monitor=std::thread([this,device,selectedPort,sinkGeneration] {
             std::string last;
             while(!monitorStop.load()) {
+                if(radioSinkStops.load()!=sinkGeneration) {
+                    bridgeLog("Stopping bridge: Radio sink changed or stopped");
+                    tx.requestStop();
+                    break;
+                }
                 std::string ip=selectedPlutoIp();
                 if(ip!=last) {
                     tx.stop(); armRequested=false;
                     last=ip;
                     if(!ip.empty()) armRequested=tx.start(ip,device,selectedPlutoIp,selectedPort);
                 }
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                std::unique_lock<std::mutex> lock(monitorWaitMutex);
+                monitorWake.wait_for(lock,std::chrono::milliseconds(100),[&] {
+                    return monitorStop.load() || radioSinkStops.load()!=sinkGeneration;
+                });
             }
+            tx.requestStop();
             tx.stop(); armRequested=false;
+            cat.stop();catRunning=false;monitorDone=true;
         });
     }
     void stopMonitor() {
         monitorStop=true;
+        tx.requestStop();
+        monitorWake.notify_all();
         if(monitor.joinable()) monitor.join();
     }
     std::vector<std::string> devices;
@@ -245,6 +393,9 @@ class BridgeModule : public ModuleManager::Instance {
     }
     static void draw(void* ctx) {static_cast<BridgeModule*>(ctx)->menu();}
     void menu() {
+        // Reap a completed monitor only. Never join the TX worker from
+        // the render thread while Stop is still being processed.
+        if(monitor.joinable() && monitorDone.load()) monitor.join();
         std::string address=selectedPlutoIp();
         ImGui::Text("Pluto Source: %s",address.empty() ? "not selected" : address.c_str());
         ImGui::Text("CAT %s:%d: %s",bindAddress.c_str(),port,catRunning ? "listening" : "stopped");
@@ -272,6 +423,10 @@ class BridgeModule : public ModuleManager::Instance {
         ImGui::Text("RX sink: %s",getRxState().c_str());
         ImGui::TextWrapped("Last TX event: %s",tx.lastEvent().c_str());
         if(!catRunning) {
+            if(monitor.joinable()) {
+                ImGui::TextUnformatted("Stopping TX and audio...");
+                return;
+            }
             if(ImGui::BeginCombo("Stereo cable",cableName().c_str())) {
                 for(const auto& d:devices) if(ImGui::Selectable(d.c_str(),d==cableName())) {setCable(d);save();}
                 ImGui::EndCombo();
@@ -292,8 +447,10 @@ class BridgeModule : public ModuleManager::Instance {
         } else {
             if(bindAddress!="127.0.0.1") ImGui::TextWrapped("Warning: CAT has no authentication. Use only a trusted network.");
             if(ImGui::Button("Stop")) {
-                stopMonitor();
-                cat.stop();catRunning=false;error.clear();
+                monitorStop=true;
+                tx.requestStop();
+                monitorWake.notify_all();
+                catRunning=false;error.clear();
             }
         }
         if(!catRunning && bindAddress!="127.0.0.1")
@@ -305,6 +462,10 @@ public:
     explicit BridgeModule(std::string n) : name(std::move(n)) {
         cfg.acquire();
         if(cfg.conf.contains("device")) setCable(cfg.conf["device"].get<std::string>());
+        if(cfg.conf.contains("listen_enabled") && cfg.conf["listen_enabled"].is_boolean())
+            listenEnabled=cfg.conf["listen_enabled"].get<bool>();
+        if(cfg.conf.contains("listen_device") && cfg.conf["listen_device"].is_string())
+            listenDevice=cfg.conf["listen_device"].get<std::string>();
         if(cfg.conf.contains("bind_address")) bindAddress=cfg.conf["bind_address"].get<std::string>();
         if(cfg.conf.contains("tx_gain_db") && cfg.conf["tx_gain_db"].is_number())
             txGain=std::clamp(cfg.conf["tx_gain_db"].get<float>(),-89.75f,0.0f);

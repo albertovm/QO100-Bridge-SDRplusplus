@@ -91,6 +91,8 @@ O ganho vai de −89,75 a 0 dB em passos de 0,25 dB. O padrão é −30 dB. Zero
 
 Com o módulo, CAT e Pluto disponíveis, a ponte se arma automaticamente. O TX começa quando recebe PTT pelo CAT e detecta áudio suficiente no canal direito. O PTT OFF encerra a transmissão. Stop no CAT desarma a ponte.
 
+Trocar o Sink do stream Radio ou parar esse stream solicita o desligamento da ponte. O módulo libera o PTT, desarma o TX e encerra o servidor CAT. Para retomar, selecione QO100 RX Left e pressione Start no CAT.
+
 O monitor independente solicita powerdown por uma conexão IIO separada e cancela o buffer quando detecta uma condição de parada. O limite de transmissão é de 20 segundos. A ponte também interrompe em caso de silêncio prolongado, mudança de frequência ou falha IIO. O intervalo CAT aceito é de 2400,040 a 2400,077 MHz.
 
 A confirmação IIO indica que a escrita de powerdown foi aceita. A queda efetiva da RF precisa ser verificada com instrumentação. Antes de conectar a cadeia de transmissão, valide com carga adequada, potência reduzida e medidor de potência. A autorização e os limites aplicáveis à operação continuam sob responsabilidade do operador.
@@ -116,3 +118,32 @@ tail -f "/caminho/do/perfil/qo100_bridge.log"
 | TX powerdown unconfirmed | A confirmação IIO falhou. Interrompa a cadeia RF por meio independente e verifique o equipamento antes de retomar. |
 
 O CAT não tem autenticação. Mantenha o servidor em loopback quando WSJT-X e SDR++ estiverem no mesmo Mac. Use apenas um controlador de PTT por vez.
+## Escuta simultânea no Mac
+
+Com **QO100 RX Left** selecionado em Sinks → Radio, marque **Listen to SDR audio** e escolha **Listen output**. A opção **Mac default** usa a saída padrão do macOS. Também é possível selecionar um dispositivo estéreo específico.
+
+O volume de Radio do SDR++ controla apenas a escuta. O sinal enviado ao VB-Cable continua com ganho automático independente. O módulo evita selecionar o próprio cabo como saída de escuta. Desmarque a opção para desligar a escuta.
+
+Esses controles pertencem ao QO100 Bridge. Os módulos de áudio originais e o código do SDR++ permanecem inalterados.
+
+## FT8 no QO-100
+
+No WSJT-X Improved, selecione FT8 e mantenha **Monitor** ativo. Em **Decode**, habilite **Full Duplex Mode** para continuar decodificando durante o TX. O SDR++ e o sink QO100 RX Left precisam continuar entregando áudio durante o PTT. Use apenas um aplicativo como controlador CAT/PTT.
+
+Para operação normal, mantenha Auto Seq e Hold Tx Freq ativos. Em **Decode**, Enable AP ajuda com sinais fracos usando informações esperadas do QSO. As marcas `a2` e `a3` indicam o uso de informações prévias, enquanto `?` indica menor confiança. AP pode produzir decodificações falsas. No WSJT-X Improved, **Reduce false decodes** ajuda a filtrar resultados improváveis e pode omitir mensagens reais muito fracas. As linhas filtradas não são gravadas em ALL.TXT. Mantenha **Hide AP information** desativado durante o diagnóstico. Os nomes e a disponibilidade das opções variam por versão.
+
+### Frequência e retorno
+
+A frequência de dial enviada pelo CAT e a frequência de áudio TX se somam em USB. Por exemplo, dial de 2400,060 MHz e áudio de 2130 Hz correspondem a um tom inicial de aproximadamente 2400,062130 MHz e retorno de 10489,562130 MHz. Os demais tons FT8 ocupam uma pequena faixa acima desse valor. A sintonia RX do SDR++ depende do LO do LNB e do offset configurado. Evite aplicar o mesmo offset duas vezes.
+
+Consulte o [bandplan AMSAT-DL](https://amsat-dl.org/en/p4-a-nb-transponder-bandplan-and-operating-guidelines/) e escolha uma frequência livre dentro da faixa digital. Respeite os níveis recomendados em relação aos beacons.
+
+### Chamadas que não avançam
+
+1. Confira se a mensagem recebida é dirigida ao seu indicativo. Observe `?` e as marcas AP antes de assumir que o indicativo está correto. A ausência no QRZ.com, por si só, não comprova erro.
+2. Confirme que Auto Seq selecionou a estação e que o relatório TX contém os dois indicativos. Procure a resposta seguinte com `R-xx`, `RR73` ou `73`.
+3. Confira se o cliente CAT está conectado, se Freq. TX está correta e se TX output corresponde ao conector físico usado. O log ALL.TXT do WSJT-X pode mostrar 0.000 quando não há frequência válida informada pelo CAT.
+4. Compare os horários TX do WSJT-X com `Transmitting on TX1` ou `TX2` no log da ponte. Isso confirma o comando de software, mas não mede RF.
+5. Para confirmar o retorno, sintonize a frequência correspondente em um [WebSDR independente](https://eshail.batc.org.uk/nb/) e procure o sinal nos mesmos intervalos. O PSK Reporter mostra a frequência informada pelo software receptor e pode não apresentar a conversão de uplink para downlink.
+
+Use um medidor RF apropriado a 2,4 GHz para medir potência. Para avaliar o cabo, desconecte suas duas pontas do transmissor e da antena e meça S21 com o NanoVNA calibrado e compatível com a frequência. Meça o SWR da antena em S11 com o TX desligado. Nunca conecte a saída RF ativa diretamente ao NanoVNA.

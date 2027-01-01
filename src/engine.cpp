@@ -2,6 +2,7 @@
 #include "log.hpp"
 #include "iio.h"
 #include "tx_dsp.h"
+#include "audio_capture_ring.hpp"
 #include <portaudio.h>
 #include <algorithm>
 #include <chrono>
@@ -33,6 +34,12 @@ public:
         return value;
     }
 };
+
+static int captureCallback(const void* input,void*,unsigned long frames,
+                           const PaStreamCallbackTimeInfo*,PaStreamCallbackFlags,void* context) {
+    static_cast<AudioCaptureRing*>(context)->push(static_cast<const float*>(input),frames);
+    return paContinue;
+}
 
 // A separate IIO control connection keeps RF shutdown independent of a
 // potentially blocking streaming push. Buffer cancellation is thread-safe in
@@ -145,7 +152,7 @@ bool TxEngine::start(std::string address, std::string device, std::function<std:
     worker=std::thread(&TxEngine::run,this,std::move(address),std::move(device),std::move(sourceIp),txPort); return true;
 }
 void TxEngine::stop() {
-    state.armed=false; state.releasePtt(); stopping=true;
+    requestStop();
     if(worker.joinable()) worker.join();
     transmitting=false; setStatus("Disarmed");
 }
@@ -153,6 +160,7 @@ void TxEngine::run(std::string address, std::string device, std::function<std::s
     iio_context* ctx=nullptr; iio_channel* lo=nullptr; iio_channel* g0=nullptr; iio_channel* g1=nullptr;
     iio_channel* tx[4]{}; iio_buffer* buf=nullptr; PaStream* audio=nullptr;
     bool pa=false, haveGains=false; double old0=-10,old1=-10;
+    AudioCaptureRing capture;
     auto fail=[this](const char* s){setStatus(s);setEvent(s);state.armed=false;state.releasePtt();};
     PttGuard guard(state,stopping);
     auto gain=[](iio_channel* c,double v){return c && iio_channel_attr_write_double(c,"hardwaregain",v)>=0;};
@@ -189,7 +197,7 @@ void TxEngine::run(std::string address, std::string device, std::function<std::s
         if(!haveGains) {fail("Cannot read TX gains");break;}
         PaStreamParameters in{};in.device=dev;in.channelCount=2;in.sampleFormat=paFloat32;
         in.suggestedLatency=Pa_GetDeviceInfo(dev)->defaultLowInputLatency;
-        if(Pa_OpenStream(&audio,&in,nullptr,48000,192,paNoFlag,nullptr,nullptr)!=paNoError ||
+        if(Pa_OpenStream(&audio,&in,nullptr,48000,192,paNoFlag,captureCallback,&capture)!=paNoError ||
            Pa_StartStream(audio)!=paNoError) {fail("Cannot open stereo audio input");break;}
         QDsp dsp; qinit(&dsp);
         const size_t count=(size_t)llround(rate*192.0/48000.0);
@@ -200,13 +208,22 @@ void TxEngine::run(std::string address, std::string device, std::function<std::s
         std::chrono::steady_clock::time_point started;
         state.armed=true;setStatus("Armed · waiting for CAT PTT");
         auto nextSourceCheck=std::chrono::steady_clock::now();
+        auto lastAudio=nextSourceCheck;
         while(!stopping) {
             if(std::chrono::steady_clock::now()>=nextSourceCheck) {
                 if(sourceIp()!=address) {fail("Pluto Source changed; disarmed");break;}
                 nextSourceCheck=std::chrono::steady_clock::now()+std::chrono::milliseconds(100);
             }
-            auto e=Pa_ReadStream(audio,samples.data(),192);
-            if(e!=paNoError && e!=paInputOverflowed) {fail("Audio stream failed");break;}
+            // Never block in Pa_ReadStream. The worker must observe stop
+            // even if Core Audio stops delivering samples.
+            if(!capture.pop(samples.data(),192)) {
+                if(std::chrono::steady_clock::now()-lastAudio>std::chrono::seconds(2)) {
+                    fail("Audio input stalled");break;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                continue;
+            }
+            lastAudio=std::chrono::steady_clock::now();
             bool on=state.ptt.load(); int64_t f=state.frequency.load();
             float peak=0, left=0;
             for(int i=0;i<192;i++) {

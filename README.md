@@ -74,8 +74,11 @@ Requer Xcode Command Line Tools, CMake, Python 3 e um pacote SDR++ compatível c
 ./scripts/prepare-sdk.sh
 ./scripts/build-macos.sh
 ./scripts/test-cat.sh
+./scripts/test-audio-ring.sh
 ```
 
 O resultado é `dist/Plugins/qo100_bridge.dylib`. O script não gera nem instala um Pluto Source alternativo. Para copiar a ponte a um diretório existente, use `./scripts/install-module.sh /caminho/do/diretorio/de/modulos`.
 
 Consulte também a [arquitetura](docs/desenvolvimento.md).
+
+Para operação FT8, Full Duplex, diagnóstico de chamadas e medição de RF, consulte a seção [FT8 no QO-100](docs/operacao-macos.md#ft8-no-qo-100) do guia de operação.

@@ -10,6 +10,7 @@ public:
     ~TxEngine() { stop(); }
     bool start(std::string address, std::string device, std::function<std::string()> sourceIp, int txPort);
     void stop();
+    void requestStop() { state.armed=false; state.releasePtt(); stopping=true; }
     std::string status();
     std::string lastEvent();
     std::atomic<bool> transmitting{false};
