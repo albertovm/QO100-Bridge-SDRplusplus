@@ -30,38 +30,22 @@ O Source original continua dependendo de sua própria descoberta de dispositivos
 3. Abra o ZIP e o DMG e execute o instalador seguindo as instruções do fabricante.
 4. Depois de instalar, confira se o dispositivo VB-Cable aparece em **Configuração de Áudio e MIDI** no macOS. Configure entrada e saída em 48 kHz.
 
-## Passo 2 — Instalar o módulo no SDR++ original
+## Passo 2 — Instalar a ponte pelo Finder
 
-Feche o SDR++. Os passos abaixo mantêm o aplicativo e os outros módulos intactos. Usam o perfil padrão do macOS. Se você usa um perfil personalizado, substitua a pasta `sdrpp` pelo caminho desse perfil.
+1. Encerre completamente o SDR++ com **Command-Q**.
+2. No Finder, abra **Aplicativos** e localize o SDR++ que pretende usar. Se ele estiver em outra pasta, abra essa pasta.
+3. Clique no aplicativo com Control pressionado e escolha **Mostrar Conteúdo do Pacote**. Abra **Contents → Plugins**.
+4. No Finder, abra **Downloads**, selecione `qo100_bridge.dylib` e pressione **Command-C**. Volte a **Contents → Plugins** e pressione **Command-V**. Confirme a solicitação de administrador do macOS se necessário. Copie somente o arquivo da ponte.
+5. Abra o SDR++ novamente. Em **Module Manager**, digite **QO100 Bridge** em **Name**, selecione `qo100_bridge` em **Type** e clique em **+**. Se já existir uma instância, habilite-a em vez de criar outra.
+6. Em **Source**, selecione o **PlutoSDR** original e inicie o RX. No painel **QO100 Bridge**, selecione o cabo estéreo se necessário. Confira **Sinks → Radio → QO100 RX Left**, o IP do Pluto e o estado do CAT.
 
-1. No Terminal, copie o módulo baixado para a pasta do perfil.
+O SDR++ para macOS procura módulos em `Contents/Plugins` ao iniciar com o diretório padrão. Não é preciso usar Terminal ou editar JSON. Se você usa um `modulesDirectory` personalizado, copie o arquivo para esse diretório. Evite carregar o mesmo módulo de várias pastas.
 
-   ```sh
-   mkdir -p "$HOME/Library/Application Support/sdrpp/modules"
-   cp "$HOME/Downloads/qo100_bridge.dylib" "$HOME/Library/Application Support/sdrpp/modules/"
-   ```
+Para atualizar, encerre o SDR++, faça backup do arquivo antigo fora do aplicativo e substitua somente `qo100_bridge.dylib` na mesma pasta. Atualizações do SDR++ podem substituir o pacote. Confira o módulo depois de atualizar. Se `qo100_bridge` não aparecer em Type, consulte o log do SDR++ e confira a arquitetura Apple Silicon e a compatibilidade de ABI.
 
-2. Faça backup da configuração e abra o arquivo para edição.
+O macOS pode solicitar acesso ao microfone e à rede local. Conceda as permissões ao SDR++ em uso. O acesso ao microfone permite ler o cabo virtual.
 
-   ```sh
-   cp "$HOME/Library/Application Support/sdrpp/config.json" "$HOME/Library/Application Support/sdrpp/config.json.bak"
-   nano "$HOME/Library/Application Support/sdrpp/config.json"
-   ```
-
-3. Na lista JSON `modules`, adicione o caminho absoluto do arquivo. Preserve os itens existentes. Para ver o caminho correto, execute `echo "$HOME/Library/Application Support/sdrpp/modules/qo100_bridge.dylib"` em outro Terminal. Exemplo
-
-   ```json
-   "modules": [
-       "/Users/SEU_USUARIO/Library/Application Support/sdrpp/modules/qo100_bridge.dylib"
-   ]
-   ```
-
-   Se a lista já tiver itens, separe-os por vírgulas. Não use `~` ou `$HOME` dentro do JSON. No nano, salve com Ctrl+O, Enter e saia com Ctrl+X.
-
-4. Abra o SDR++. Em **Module Manager**, crie uma instância do tipo `qo100_bridge` com o nome `QO100 Bridge`.
-5. Selecione o PlutoSDR Source original e o cabo estéreo no painel da ponte.
-
-A release foi compilada para Apple Silicon. A versão do SDR++ precisa ter ABI e bibliotecas compatíveis com o SDK usado. Se o módulo não aparecer, confira o log do SDR++ para erros de carregamento. O perfil padrão fica em `~/Library/Application Support/sdrpp`.
+A versão distribuída exige Apple Silicon e ABI compatível.
 
 ## Passo 3 — Configurar WSJT-X/JTDX
 

@@ -25,7 +25,7 @@ RX gain is automatic and independent of SDR++ volume. The target is −20 dBFS p
 
 ## Step 2 — Install the module
 
-Download `qo100_bridge.dylib` from **Assets** on the [latest release](https://github.com/albertovm/QO100-Bridge-SDRplusplus/releases/latest). Follow the [README installation steps](../README.md#2-install-the-bridge) to register the module in the original SDR++ profile. The distributed build targets Apple Silicon and requires a compatible ABI.
+Download `qo100_bridge.dylib` from **Assets** on the [latest release](https://github.com/albertovm/QO100-Bridge-SDRplusplus/releases/latest). Follow the [Finder and Module Manager steps](../README.md#2-install-the-bridge-using-finder) to install and enable the module. The distributed build targets Apple Silicon and requires a compatible ABI.
 
 macOS may request microphone and local network access. Microphone permission is used to read the virtual cable input. Grant permissions to the SDR++ application you are using.
 

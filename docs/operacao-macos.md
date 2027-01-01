@@ -25,7 +25,7 @@ O ganho RX é sempre automático na ponte e independe do volume do SDR++. O alvo
 
 ## Passo 2 — Instalação do módulo
 
-Baixe `qo100_bridge.dylib` em **Assets** na [última release](https://github.com/albertovm/QO100-Bridge-SDRplusplus/releases/latest). Siga os passos de instalação no [README em português](../README.pt-BR.md) para registrar o módulo no perfil do SDR++ original. A versão distribuída é para Apple Silicon e exige ABI compatível.
+Baixe `qo100_bridge.dylib` em **Assets** na [última release](https://github.com/albertovm/QO100-Bridge-SDRplusplus/releases/latest). Siga os [passos pelo Finder e Module Manager](../README.pt-BR.md#passo-2--instalar-a-ponte-pelo-finder) para instalar e habilitar o módulo. A versão distribuída é para Apple Silicon e exige ABI compatível.
 
 O macOS pode solicitar acesso ao microfone e à rede local. O acesso ao microfone é usado para ler a entrada do cabo virtual.
 
